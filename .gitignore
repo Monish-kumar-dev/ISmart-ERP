@@ -1,0 +1,17 @@
+.vs/
+bin/
+obj/
+Debug/
+Release/
+x64/
+x86/
+*.user
+*.suo
+*.cache
+*.log
+*.tmp
+*.bak
+.env
+.env.*
+*.rar
+*.zip

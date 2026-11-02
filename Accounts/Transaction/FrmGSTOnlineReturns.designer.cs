@@ -1,0 +1,423 @@
+﻿namespace SWOT_MFG
+{
+    partial class FrmGSTOnlineReturns
+    {
+        /// <summary>
+        /// Required designer variable.
+        /// </summary>
+        private System.ComponentModel.IContainer components = null;
+
+        /// <summary>
+        /// Clean up any resources being used.
+        /// </summary>
+        /// <param name="disposing">true if managed resources should be disposed; otherwise, false.</param>
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && (components != null))
+            {
+                components.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        #region Windows Form Designer generated code
+
+        /// <summary>
+        /// Required method for Designer support - do not modify
+        /// the contents of this method with the code editor.
+        /// </summary>
+        private void InitializeComponent()
+        {
+            System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(FrmGSTOnlineReturns));
+            this.GrpOptions = new System.Windows.Forms.GroupBox();
+            this.label1 = new System.Windows.Forms.Label();
+            this.CmbInvoiceTypes = new System.Windows.Forms.ComboBox();
+            this.TxtItemName = new System.Windows.Forms.TextBox();
+            this.TxtItemCode = new System.Windows.Forms.TextBox();
+            this.button1 = new System.Windows.Forms.Button();
+            this.BtnProcess = new System.Windows.Forms.Button();
+            this.BtnExcelExport = new System.Windows.Forms.Button();
+            this.LblHelp2 = new System.Windows.Forms.Label();
+            this.LblHelp = new System.Windows.Forms.Label();
+            this.TxtLocationName = new System.Windows.Forms.TextBox();
+            this.TxtLocationCode = new System.Windows.Forms.TextBox();
+            this.label7 = new System.Windows.Forms.Label();
+            this.LblSDate = new System.Windows.Forms.Label();
+            this.DTP2 = new System.Windows.Forms.DateTimePicker();
+            this.DTP1 = new System.Windows.Forms.DateTimePicker();
+            this.TxtTo = new System.Windows.Forms.TextBox();
+            this.TxtFrom = new System.Windows.Forms.TextBox();
+            this.LblTo = new System.Windows.Forms.Label();
+            this.LblFrom = new System.Windows.Forms.Label();
+            this.LblItemCode = new System.Windows.Forms.Label();
+            this.GrpReport = new System.Windows.Forms.GroupBox();
+            this.FlexGRNInward = new C1.Win.C1FlexGrid.Classic.C1FlexGridClassic();
+            this.GrpOptions.SuspendLayout();
+            this.GrpReport.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.FlexGRNInward)).BeginInit();
+            this.SuspendLayout();
+            // 
+            // GrpOptions
+            // 
+            this.GrpOptions.Controls.Add(this.label1);
+            this.GrpOptions.Controls.Add(this.CmbInvoiceTypes);
+            this.GrpOptions.Controls.Add(this.TxtItemName);
+            this.GrpOptions.Controls.Add(this.TxtItemCode);
+            this.GrpOptions.Controls.Add(this.button1);
+            this.GrpOptions.Controls.Add(this.BtnProcess);
+            this.GrpOptions.Controls.Add(this.BtnExcelExport);
+            this.GrpOptions.Controls.Add(this.LblHelp2);
+            this.GrpOptions.Controls.Add(this.LblHelp);
+            this.GrpOptions.Controls.Add(this.TxtLocationName);
+            this.GrpOptions.Controls.Add(this.TxtLocationCode);
+            this.GrpOptions.Controls.Add(this.label7);
+            this.GrpOptions.Controls.Add(this.LblSDate);
+            this.GrpOptions.Controls.Add(this.DTP2);
+            this.GrpOptions.Controls.Add(this.DTP1);
+            this.GrpOptions.Controls.Add(this.TxtTo);
+            this.GrpOptions.Controls.Add(this.TxtFrom);
+            this.GrpOptions.Controls.Add(this.LblTo);
+            this.GrpOptions.Controls.Add(this.LblFrom);
+            this.GrpOptions.Controls.Add(this.LblItemCode);
+            this.GrpOptions.Dock = System.Windows.Forms.DockStyle.Top;
+            this.GrpOptions.Location = new System.Drawing.Point(0, 0);
+            this.GrpOptions.Margin = new System.Windows.Forms.Padding(4);
+            this.GrpOptions.Name = "GrpOptions";
+            this.GrpOptions.Padding = new System.Windows.Forms.Padding(4);
+            this.GrpOptions.Size = new System.Drawing.Size(1168, 99);
+            this.GrpOptions.TabIndex = 1;
+            this.GrpOptions.TabStop = false;
+            // 
+            // label1
+            // 
+            this.label1.AutoSize = true;
+            this.label1.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.label1.Location = new System.Drawing.Point(556, 50);
+            this.label1.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
+            this.label1.Name = "label1";
+            this.label1.Size = new System.Drawing.Size(86, 15);
+            this.label1.TabIndex = 124129;
+            this.label1.Text = "Invoice Types :";
+            this.label1.Visible = false;
+            // 
+            // CmbInvoiceTypes
+            // 
+            this.CmbInvoiceTypes.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.CmbInvoiceTypes.FormattingEnabled = true;
+            this.CmbInvoiceTypes.Items.AddRange(new object[] {
+            "Sales Invoices",
+            "Purchase Invoices"});
+            this.CmbInvoiceTypes.Location = new System.Drawing.Point(648, 50);
+            this.CmbInvoiceTypes.Name = "CmbInvoiceTypes";
+            this.CmbInvoiceTypes.Size = new System.Drawing.Size(172, 21);
+            this.CmbInvoiceTypes.TabIndex = 124128;
+            this.CmbInvoiceTypes.Visible = false;
+            // 
+            // TxtItemName
+            // 
+            this.TxtItemName.BackColor = System.Drawing.Color.White;
+            this.TxtItemName.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            this.TxtItemName.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.TxtItemName.Location = new System.Drawing.Point(249, 52);
+            this.TxtItemName.Name = "TxtItemName";
+            this.TxtItemName.ReadOnly = true;
+            this.TxtItemName.Size = new System.Drawing.Size(167, 21);
+            this.TxtItemName.TabIndex = 257;
+            this.TxtItemName.Visible = false;
+            // 
+            // TxtItemCode
+            // 
+            this.TxtItemCode.BackColor = System.Drawing.Color.White;
+            this.TxtItemCode.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            this.TxtItemCode.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.TxtItemCode.Location = new System.Drawing.Point(127, 52);
+            this.TxtItemCode.Name = "TxtItemCode";
+            this.TxtItemCode.ReadOnly = true;
+            this.TxtItemCode.Size = new System.Drawing.Size(122, 21);
+            this.TxtItemCode.TabIndex = 256;
+            this.TxtItemCode.Tag = "";
+            this.TxtItemCode.Visible = false;
+            this.TxtItemCode.DoubleClick += new System.EventHandler(this.TxtVendorCode_DoubleClick);
+            this.TxtItemCode.Enter += new System.EventHandler(this.TxtVendorCode_Enter);
+            this.TxtItemCode.KeyDown += new System.Windows.Forms.KeyEventHandler(this.TxtVendorCode_KeyDown);
+            this.TxtItemCode.KeyPress += new System.Windows.Forms.KeyPressEventHandler(this.TxtVendorCode_KeyPress);
+            this.TxtItemCode.Leave += new System.EventHandler(this.TxtVendorCode_Leave);
+            // 
+            // button1
+            // 
+            this.button1.FlatStyle = System.Windows.Forms.FlatStyle.Popup;
+            this.button1.Location = new System.Drawing.Point(1091, 49);
+            this.button1.Name = "button1";
+            this.button1.Size = new System.Drawing.Size(65, 25);
+            this.button1.TabIndex = 255;
+            this.button1.Text = "&Refresh";
+            this.button1.Click += new System.EventHandler(this.button1_Click);
+            // 
+            // BtnProcess
+            // 
+            this.BtnProcess.FlatStyle = System.Windows.Forms.FlatStyle.Popup;
+            this.BtnProcess.Location = new System.Drawing.Point(962, 49);
+            this.BtnProcess.Name = "BtnProcess";
+            this.BtnProcess.Size = new System.Drawing.Size(65, 25);
+            this.BtnProcess.TabIndex = 254;
+            this.BtnProcess.Text = "&Process";
+            this.BtnProcess.Click += new System.EventHandler(this.BtnProcess_Click);
+            // 
+            // BtnExcelExport
+            // 
+            this.BtnExcelExport.FlatStyle = System.Windows.Forms.FlatStyle.Popup;
+            this.BtnExcelExport.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.BtnExcelExport.Location = new System.Drawing.Point(1026, 49);
+            this.BtnExcelExport.Name = "BtnExcelExport";
+            this.BtnExcelExport.Size = new System.Drawing.Size(65, 25);
+            this.BtnExcelExport.TabIndex = 253;
+            this.BtnExcelExport.Text = "Export ";
+            this.BtnExcelExport.Click += new System.EventHandler(this.BtnExcelExport_Click);
+            // 
+            // LblHelp2
+            // 
+            this.LblHelp2.AutoSize = true;
+            this.LblHelp2.BackColor = System.Drawing.SystemColors.Control;
+            this.LblHelp2.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.LblHelp2.ForeColor = System.Drawing.Color.Blue;
+            this.LblHelp2.Location = new System.Drawing.Point(425, 52);
+            this.LblHelp2.Name = "LblHelp2";
+            this.LblHelp2.Size = new System.Drawing.Size(105, 15);
+            this.LblHelp2.TabIndex = 251;
+            this.LblHelp2.Text = "Press F1 For Help";
+            this.LblHelp2.Visible = false;
+            // 
+            // LblHelp
+            // 
+            this.LblHelp.AutoSize = true;
+            this.LblHelp.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.LblHelp.ForeColor = System.Drawing.Color.Blue;
+            this.LblHelp.Location = new System.Drawing.Point(361, 20);
+            this.LblHelp.Name = "LblHelp";
+            this.LblHelp.Size = new System.Drawing.Size(105, 15);
+            this.LblHelp.TabIndex = 248;
+            this.LblHelp.Text = "Press F1 For Help";
+            this.LblHelp.Visible = false;
+            // 
+            // TxtLocationName
+            // 
+            this.TxtLocationName.BackColor = System.Drawing.Color.White;
+            this.TxtLocationName.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            this.TxtLocationName.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.TxtLocationName.Location = new System.Drawing.Point(207, 18);
+            this.TxtLocationName.Name = "TxtLocationName";
+            this.TxtLocationName.ReadOnly = true;
+            this.TxtLocationName.Size = new System.Drawing.Size(146, 21);
+            this.TxtLocationName.TabIndex = 245;
+            // 
+            // TxtLocationCode
+            // 
+            this.TxtLocationCode.BackColor = System.Drawing.Color.White;
+            this.TxtLocationCode.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            this.TxtLocationCode.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.TxtLocationCode.Location = new System.Drawing.Point(128, 18);
+            this.TxtLocationCode.Name = "TxtLocationCode";
+            this.TxtLocationCode.ReadOnly = true;
+            this.TxtLocationCode.Size = new System.Drawing.Size(80, 21);
+            this.TxtLocationCode.TabIndex = 244;
+            this.TxtLocationCode.Tag = "";
+            this.TxtLocationCode.DoubleClick += new System.EventHandler(this.TxtLocationCode_DoubleClick);
+            this.TxtLocationCode.Enter += new System.EventHandler(this.TxtLocationCode_Enter);
+            this.TxtLocationCode.KeyDown += new System.Windows.Forms.KeyEventHandler(this.TxtLocationCode_KeyDown);
+            this.TxtLocationCode.KeyPress += new System.Windows.Forms.KeyPressEventHandler(this.TxtLocationCode_KeyPress);
+            this.TxtLocationCode.Leave += new System.EventHandler(this.TxtLocationCode_Leave);
+            // 
+            // label7
+            // 
+            this.label7.AutoSize = true;
+            this.label7.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.label7.Location = new System.Drawing.Point(33, 19);
+            this.label7.Name = "label7";
+            this.label7.Size = new System.Drawing.Size(92, 15);
+            this.label7.TabIndex = 246;
+            this.label7.Text = "Location Code :";
+            // 
+            // LblSDate
+            // 
+            this.LblSDate.AutoSize = true;
+            this.LblSDate.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.LblSDate.ForeColor = System.Drawing.Color.Blue;
+            this.LblSDate.Location = new System.Drawing.Point(627, 16);
+            this.LblSDate.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
+            this.LblSDate.Name = "LblSDate";
+            this.LblSDate.Size = new System.Drawing.Size(77, 15);
+            this.LblSDate.TabIndex = 216;
+            this.LblSDate.Text = "(dd/MM/yyyy)";
+            this.LblSDate.Visible = false;
+            // 
+            // DTP2
+            // 
+            this.DTP2.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.DTP2.Location = new System.Drawing.Point(891, 15);
+            this.DTP2.Margin = new System.Windows.Forms.Padding(4, 3, 4, 3);
+            this.DTP2.Name = "DTP2";
+            this.DTP2.Size = new System.Drawing.Size(19, 21);
+            this.DTP2.TabIndex = 215;
+            this.DTP2.ValueChanged += new System.EventHandler(this.DTP2_ValueChanged);
+            this.DTP2.Validated += new System.EventHandler(this.DTP2_Validated);
+            // 
+            // DTP1
+            // 
+            this.DTP1.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.DTP1.Location = new System.Drawing.Point(605, 15);
+            this.DTP1.Margin = new System.Windows.Forms.Padding(4, 3, 4, 3);
+            this.DTP1.Name = "DTP1";
+            this.DTP1.Size = new System.Drawing.Size(18, 21);
+            this.DTP1.TabIndex = 214;
+            this.DTP1.ValueChanged += new System.EventHandler(this.DTP1_ValueChanged);
+            this.DTP1.Validated += new System.EventHandler(this.DTP1_Validated);
+            // 
+            // TxtTo
+            // 
+            this.TxtTo.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            this.TxtTo.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.TxtTo.Location = new System.Drawing.Point(822, 15);
+            this.TxtTo.Margin = new System.Windows.Forms.Padding(4, 3, 4, 3);
+            this.TxtTo.Name = "TxtTo";
+            this.TxtTo.Size = new System.Drawing.Size(87, 21);
+            this.TxtTo.TabIndex = 213;
+            // 
+            // TxtFrom
+            // 
+            this.TxtFrom.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            this.TxtFrom.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.TxtFrom.Location = new System.Drawing.Point(534, 15);
+            this.TxtFrom.Margin = new System.Windows.Forms.Padding(4, 3, 4, 3);
+            this.TxtFrom.Name = "TxtFrom";
+            this.TxtFrom.Size = new System.Drawing.Size(89, 21);
+            this.TxtFrom.TabIndex = 212;
+            // 
+            // LblTo
+            // 
+            this.LblTo.AutoSize = true;
+            this.LblTo.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.LblTo.Location = new System.Drawing.Point(793, 17);
+            this.LblTo.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
+            this.LblTo.Name = "LblTo";
+            this.LblTo.Size = new System.Drawing.Size(27, 15);
+            this.LblTo.TabIndex = 211;
+            this.LblTo.Text = "To :";
+            // 
+            // LblFrom
+            // 
+            this.LblFrom.AutoSize = true;
+            this.LblFrom.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.LblFrom.Location = new System.Drawing.Point(488, 17);
+            this.LblFrom.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
+            this.LblFrom.Name = "LblFrom";
+            this.LblFrom.Size = new System.Drawing.Size(42, 15);
+            this.LblFrom.TabIndex = 210;
+            this.LblFrom.Text = "From :";
+            // 
+            // LblItemCode
+            // 
+            this.LblItemCode.AutoSize = true;
+            this.LblItemCode.BackColor = System.Drawing.SystemColors.Control;
+            this.LblItemCode.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.LblItemCode.ForeColor = System.Drawing.SystemColors.ControlText;
+            this.LblItemCode.Location = new System.Drawing.Point(56, 53);
+            this.LblItemCode.Name = "LblItemCode";
+            this.LblItemCode.Size = new System.Drawing.Size(69, 15);
+            this.LblItemCode.TabIndex = 174;
+            this.LblItemCode.Text = "Item Code :";
+            this.LblItemCode.Visible = false;
+            // 
+            // GrpReport
+            // 
+            this.GrpReport.Controls.Add(this.FlexGRNInward);
+            this.GrpReport.Location = new System.Drawing.Point(0, 101);
+            this.GrpReport.Margin = new System.Windows.Forms.Padding(4);
+            this.GrpReport.Name = "GrpReport";
+            this.GrpReport.Padding = new System.Windows.Forms.Padding(4);
+            this.GrpReport.Size = new System.Drawing.Size(1166, 385);
+            this.GrpReport.TabIndex = 2;
+            this.GrpReport.TabStop = false;
+            // 
+            // FlexGRNInward
+            // 
+            this.FlexGRNInward.AllowMergingFixed = C1.Win.C1FlexGrid.AllowMergingEnum.Free;
+            this.FlexGRNInward.BackColor = System.Drawing.Color.GhostWhite;
+            this.FlexGRNInward.BackColorAlternate = System.Drawing.Color.GhostWhite;
+            this.FlexGRNInward.BackColorBkg = System.Drawing.Color.Lavender;
+            this.FlexGRNInward.BackColorFixed = System.Drawing.Color.MidnightBlue;
+            this.FlexGRNInward.BackColorSel = System.Drawing.Color.Teal;
+            this.FlexGRNInward.BorderStyle = C1.Win.C1FlexGrid.Util.BaseControls.BorderStyleEnum.FixedSingle;
+            this.FlexGRNInward.Cols = 14;
+            this.FlexGRNInward.ColumnInfo = resources.GetString("FlexGRNInward.ColumnInfo");
+            this.FlexGRNInward.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.FlexGRNInward.FixedCols = 0;
+            this.FlexGRNInward.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.FlexGRNInward.ForeColor = System.Drawing.Color.MidnightBlue;
+            this.FlexGRNInward.ForeColorFixed = System.Drawing.Color.Lavender;
+            this.FlexGRNInward.ForeColorSel = System.Drawing.Color.PaleGreen;
+            this.FlexGRNInward.GridColor = System.Drawing.Color.RoyalBlue;
+            this.FlexGRNInward.GridColorFixed = System.Drawing.Color.Black;
+            this.FlexGRNInward.Location = new System.Drawing.Point(4, 17);
+            this.FlexGRNInward.Name = "FlexGRNInward";
+            this.FlexGRNInward.NodeClosedPicture = null;
+            this.FlexGRNInward.NodeOpenPicture = null;
+            this.FlexGRNInward.OutlineBar = C1.Win.C1FlexGrid.Classic.OutlineBarSettings.flexOutlineBarCompleteLeaf;
+            this.FlexGRNInward.OutlineCol = 0;
+            this.FlexGRNInward.Rows = 1;
+            this.FlexGRNInward.Size = new System.Drawing.Size(1158, 364);
+            this.FlexGRNInward.StyleInfo = resources.GetString("FlexGRNInward.StyleInfo");
+            this.FlexGRNInward.TabIndex = 0;
+            this.FlexGRNInward.Tree.Column = 0;
+            this.FlexGRNInward.Tree.Style = ((C1.Win.C1FlexGrid.TreeStyleFlags)((((C1.Win.C1FlexGrid.TreeStyleFlags.Lines | C1.Win.C1FlexGrid.TreeStyleFlags.Symbols)
+                        | C1.Win.C1FlexGrid.TreeStyleFlags.ButtonBar)
+                        | C1.Win.C1FlexGrid.TreeStyleFlags.Leaf)));
+            this.FlexGRNInward.TreeColor = System.Drawing.Color.DarkGray;
+            this.FlexGRNInward.Click += new System.EventHandler(this.FlexGRNInward_Click);
+            // 
+            // FrmGSTOnlineReturns
+            // 
+            this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.None;
+            this.ClientSize = new System.Drawing.Size(1168, 492);
+            this.Controls.Add(this.GrpReport);
+            this.Controls.Add(this.GrpOptions);
+            this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
+            this.Name = "FrmGSTOnlineReturns";
+            this.Text = "GST Online Returns For Sales";
+            this.Activated += new System.EventHandler(this.FrmGRNGateInwardPendRpt_Activated);
+            this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.FrmGRNGateInwardPendRpt_FormClosing);
+            this.Load += new System.EventHandler(this.FrmGRNGateInwardPendRpt_Load);
+            this.GrpOptions.ResumeLayout(false);
+            this.GrpOptions.PerformLayout();
+            this.GrpReport.ResumeLayout(false);
+            ((System.ComponentModel.ISupportInitialize)(this.FlexGRNInward)).EndInit();
+            this.ResumeLayout(false);
+
+        }
+
+        #endregion
+
+        private System.Windows.Forms.GroupBox GrpOptions;
+        private System.Windows.Forms.Label LblHelp;
+        private System.Windows.Forms.TextBox TxtLocationName;
+        private System.Windows.Forms.TextBox TxtLocationCode;
+        private System.Windows.Forms.Label label7;
+        private System.Windows.Forms.Label LblSDate;
+        private System.Windows.Forms.DateTimePicker DTP2;
+        private System.Windows.Forms.DateTimePicker DTP1;
+        private System.Windows.Forms.TextBox TxtTo;
+        private System.Windows.Forms.TextBox TxtFrom;
+        private System.Windows.Forms.Label LblTo;
+        private System.Windows.Forms.Label LblFrom;
+        private System.Windows.Forms.Label LblItemCode;
+        private System.Windows.Forms.GroupBox GrpReport;
+        private C1.Win.C1FlexGrid.Classic.C1FlexGridClassic FlexGRNInward;
+        private System.Windows.Forms.Label LblHelp2;
+        private System.Windows.Forms.TextBox TxtItemName;
+        private System.Windows.Forms.TextBox TxtItemCode;
+        private System.Windows.Forms.Button button1;
+        private System.Windows.Forms.Button BtnProcess;
+        private System.Windows.Forms.Button BtnExcelExport;
+        private System.Windows.Forms.Label label1;
+        private System.Windows.Forms.ComboBox CmbInvoiceTypes;
+    }
+}

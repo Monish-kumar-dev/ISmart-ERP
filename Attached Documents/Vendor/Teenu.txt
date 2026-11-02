@@ -1,0 +1,11 @@
+   insert into Tbl_SubDcMGRNNO(DcNo,JobCardNo,MGrnNo,MItemCode,FGItemCode,Qty)
+   values('RJE-UNIT-1SDC00006/2021-2022','RJE-UNIT-1Sub00006/2021-2022','RJE-UNIT-100171/2021-2022','RM-CO0018-AA','SF-PH0024-AA','1982.0000')
+   
+   insert into Tbl_SubDcMGRNNO(DcNo,JobCardNo,MGrnNo,MItemCode,FGItemCode,Qty)
+   values('RJE-UNIT-1SDC00007/2021-2022','RJE-UNIT-1Sub00007/2021-2022','RJE-UNIT-100172/2021-2022','RM-CO0019-AA','SF-PH0027-AA','2000.0000')
+
+
+
+   update Tbl_SubGRNMGRNNO set MItemCode='RM-CO0018-AA' where ID=124466
+   update Tbl_SubGRNMGRNNO set MItemCode='RM-CO0019-AA' where ID=124467
+
