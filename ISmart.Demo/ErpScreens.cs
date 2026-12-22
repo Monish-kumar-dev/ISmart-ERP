@@ -58,77 +58,472 @@ namespace ISmartDemo
             }
         }
 
+        private ScreenBrowser browser;
+        private readonly HashSet<int> favorites = new HashSet<int>();
+        private readonly List<int> recentScreens = new List<int>();
+
         private void Browse(string module)
         {
-            using (var dialog = Dialog(module ?? "All ERP screens", 516))
+            DismissBrowser();
+            foreach (var view in views.Values) view.Visible = false;
+            browser = new ScreenBrowser(this, module);
+            body.Controls.Add(browser);
+            browser.BringToFront();
+            browser.FocusSearch();
+            for (int i = 0; i < nav.Count; i++)
+                nav[i].BackColor = i > 0 && Modules[i - 1] == module ? Jade : Navy;
+        }
+
+        private void DismissBrowser()
+        {
+            if (browser == null) return;
+            var old = browser;
+            browser = null;
+            old.Dispose();
+        }
+
+        private sealed class ScreenBrowser : Panel
+        {
+            private readonly Desk app;
+            internal readonly string Module;
+            private readonly TextBox query;
+            private readonly Button clear, locate, back;
+            private readonly List<Button> sections = new List<Button>();
+            private readonly List<int> entries = new List<int>();
+            private readonly List<int> results = new List<int>();
+            private readonly Dictionary<int, string> alternatives = new Dictionary<int, string>();
+            private readonly HashSet<int> available = new HashSet<int>();
+            private readonly CardCanvas cards;
+            private readonly Label heading, count, prompt;
+            private readonly string[] categories = { "All", "Masters", "Transactions", "Reports", "Favorites", "Recent", "Samples" };
+            private static readonly string[] sampleModules = { "Dashboard", "Marketing", "Purchase", "Production", "Payroll" };
+            private int group;
+            private bool arranging;
+
+            private string Area(int id) { return id < FirstScreen ? sampleModules[id] : ScreenInfo(id)[0]; }
+            private string Kind(int id) { return id < FirstScreen ? "Samples" : ScreenInfo(id)[1]; }
+            private string NameOf(int id)
             {
-                dialog.ClientSize = new Size(730, 516);
-                Caption(dialog, module ?? "All ERP screens", 20, 10, 470, 40, 21, Ink, true);
-                var status = Caption(dialog, "", 500, 10, 210, 40, 14, Muted);
-                var query = Put(dialog, new TextBox { Font = Face(17), BackColor = Surface, ForeColor = Ink,
-                    AccessibleName = "Search screen names or form names" }, 20, 61, 492, 34);
-                var group = Put(dialog, new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList }, 524, 61, 186, 32);
-                group.Items.AddRange(new object[] { "All screens", "Masters", "Transactions", "Reports", "Sample registers" });
-                group.SelectedIndex = 0;
-                var result = Put(dialog, new ListBox { IntegralHeight = false, HorizontalScrollbar = true,
-                    Font = Face(16), BackColor = Surface, ForeColor = Ink, BorderStyle = BorderStyle.FixedSingle }, 20, 108, 690, 310);
-                var keys = new List<int>();
-                string[] sampleModules = { "Dashboard", "Marketing", "Purchase", "Production", "Payroll" };
-                Action filter = delegate
+                if (id < FirstScreen) return id == 0 ? "Operations overview" : PageName(id) + " register";
+                return alternatives.ContainsKey(id) ? alternatives[id] : PageName(id);
+            }
+            private string Keywords(int id)
+            {
+                return id < FirstScreen ? Area(id) + " " + PageName(id) + " sample register" : String.Join(" ", ScreenInfo(id));
+            }
+
+            internal ScreenBrowser(Desk owner, string module)
+            {
+                app = owner; Module = module;
+                DoubleBuffered = true;
+                BackColor = app.Paper;
+                Size = owner.body.ClientSize;
+                Dock = DockStyle.Fill;
+                heading = Caption(this, module ?? "All screens", 18, 25, 260, 38, 25, Color.White, true);
+                heading.BackColor = Color.Transparent;
+                count = Caption(this, "", 0, 0, 240, 26, 13, app.Muted, true);
+                query = Put(this, new TextBox { BorderStyle = BorderStyle.None, Font = Face(16),
+                    BackColor = app.Surface, ForeColor = app.Ink, AccessibleName = "Search screens by name or form" }, 0, 0, 180, 26);
+                prompt = Caption(this, module == null ? "Search all modules…" : "Search " + module + "…", 0, 0, 100, 22, 14, app.Muted);
+                prompt.BackColor = app.Surface;
+                prompt.Cursor = Cursors.IBeam;
+                prompt.Click += delegate { query.Focus(); };
+                prompt.BringToFront();
+                clear = owner.ActionButton(this, "×", 0, 0, 30, 30, query.Clear);
+                clear.AccessibleName = "Clear search";
+                clear.Font = Face(20);
+                locate = owner.ActionButton(this, "Locate ERP source", 0, 0, 160, 30, Locate);
+                locate.ForeColor = app.Accent;
+                back = owner.ActionButton(this, "×", 0, 0, 32, 32, () => app.OpenPage(app.active));
+                back.AccessibleName = "Return to current tab";
+                back.Font = Face(20); back.BackColor = Color.FromArgb(34, 72, 90);
+                back.ForeColor = Color.White; back.FlatAppearance.MouseOverBackColor = Jade;
+                for (int i = 0; i < categories.Length; i++)
                 {
-                    string[] words = query.Text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                    result.BeginUpdate();
-                    result.Items.Clear(); keys.Clear();
-                    foreach (int id in Enumerable.Range(FirstScreen, Index.Length)
-                        .OrderByDescending(i => ScreenInfo(i)[4] != "0").ThenBy(i => ScreenInfo(i)[0]).ThenBy(i => PageName(i)))
+                    int target = i;
+                    var b = owner.ActionButton(this, categories[i], 0, 0, 80, 36,
+                        delegate { group = target; RefreshResults(); query.Focus(); });
+                    b.Font = Face(13, true);
+                    sections.Add(b);
+                }
+                cards = new CardCanvas(this);
+                Controls.Add(cards);
+                for (int i = FirstScreen; i < FirstScreen + Index.Length; i++)
+                    if (module == null || Area(i) == module) entries.Add(i);
+                for (int i = 0; i < FirstScreen; i++)
+                    if (module == null || Area(i) == module) entries.Add(i);
+                foreach (var matches in entries.Where(id => id >= FirstScreen)
+                    .GroupBy(id => Area(id) + "|" + Kind(id) + "|" + PageName(id)).Where(g => g.Count() > 1))
+                    foreach (var id in matches)
                     {
-                        var f = ScreenInfo(id);
-                        if (module != null && module != f[0]) continue;
-                        if (group.SelectedIndex > 0 && (string)group.SelectedItem != f[1]) continue;
-                        string search = String.Join(" ", f);
-                        if (!words.All(w => search.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0)) continue;
-                        bool ready = f[4] != "0" || (sourceRoot != null && File.Exists(Path.Combine(sourceRoot, f[3])));
-                        result.Items.Add((module == null ? f[0] + "   /   " : "") + f[1] + "   /   " + f[2] +
-                            (ready ? "" : "   (source needed)"));
-                        keys.Add(id);
+                        string file = Path.GetFileNameWithoutExtension(Path.GetFileNameWithoutExtension(ScreenInfo(id)[3]));
+                        string label = Regex.Replace(Regex.Replace(file, "^frm", "", RegexOptions.IgnoreCase), "([a-z])([A-Z])", "$1 $2");
+                        alternatives[id] = label.StartsWith(PageName(id), StringComparison.OrdinalIgnoreCase) ?
+                            label : PageName(id) + " · " + label;
                     }
-                    for (int i = 0; i < FirstScreen; i++)
-                    {
-                        if (module != null && module != sampleModules[i]) continue;
-                        if (group.SelectedIndex != 0 && group.SelectedIndex != 4) continue;
-                        string name = "Sample registers   /   " + sampleModules[i] + "   /   " + Ledger.Pages[i];
-                        if (!words.All(w => name.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0)) continue;
-                        result.Items.Add(name); keys.Add(i);
-                    }
-                    result.EndUpdate();
-                    if (keys.Count > 0) result.SelectedIndex = 0;
-                    status.Text = keys.Count + " results";
-                };
-                query.TextChanged += delegate { filter(); };
-                group.SelectedIndexChanged += delegate { filter(); };
-                query.KeyDown += delegate(object sender, KeyEventArgs e)
+                CheckLayouts();
+                query.TextChanged += delegate { RefreshResults(); };
+                query.GotFocus += delegate { Invalidate(); };
+                query.LostFocus += delegate { Invalidate(); };
+                Resize += delegate { ArrangeBrowser(); };
+                ArrangeBrowser();
+                RefreshResults();
+            }
+
+            protected override void OnMouseWheel(MouseEventArgs e)
+            {
+                cards.ScrollBy(-Math.Sign(e.Delta) * 108);
+            }
+
+            internal void FocusSearch() { query.Focus(); query.SelectAll(); }
+            internal string FilterText { get { return query.Text; } }
+            internal int Category { get { return group; } }
+            internal void Restore(string filter, int category)
+            {
+                group = category;
+                query.Text = filter;
+                RefreshResults();
+            }
+
+            private void CheckLayouts()
+            {
+                available.Clear();
+                foreach (int id in entries)
+                    if (id < FirstScreen || ScreenInfo(id)[4] != "0" ||
+                        (app.sourceRoot != null && File.Exists(Path.Combine(app.sourceRoot, ScreenInfo(id)[3]))))
+                        available.Add(id);
+            }
+
+            private void Locate()
+            {
+                using (var pick = new OpenFileDialog { Filter = "ISmart project|ISmart.csproj", Title = "Select ISmart.csproj from the original ERP" })
                 {
-                    if (e.KeyCode != Keys.Up && e.KeyCode != Keys.Down) return;
-                    if (keys.Count > 0) result.SelectedIndex = Math.Max(0, Math.Min(keys.Count - 1, result.SelectedIndex + (e.KeyCode == Keys.Up ? -1 : 1)));
-                    e.SuppressKeyPress = true;
-                };
-                Action select = delegate { if (result.SelectedIndex >= 0) dialog.DialogResult = DialogResult.OK; };
-                result.DoubleClick += delegate { select(); };
-                dialog.AcceptButton = ActionButton(dialog, "Open screen", 552, 454, 158, 42, select, true);
-                dialog.CancelButton = ActionButton(dialog, "Cancel", 420, 454, 120, 42, dialog.Close);
-                ActionButton(dialog, "Locate ERP source", 20, 454, 178, 42, delegate
+                    if (pick.ShowDialog(app) != DialogResult.OK) return;
+                    app.sourceRoot = Path.GetDirectoryName(pick.FileName);
+                    CheckLayouts();
+                    RefreshResults();
+                }
+            }
+
+            private void ArrangeBrowser()
+            {
+                if (arranging || Width < 100) return;
+                arranging = true;
+                int w = ClientSize.Width;
+                int searchWidth = Math.Min(435, w * 48 / 100);
+                int left = w - searchWidth - 70;
+                heading.SetBounds(22, 29, Math.Max(1, left - 26), 42);
+                query.SetBounds(left + 40, 34, Math.Max(1, searchWidth - 80), 25);
+                prompt.SetBounds(query.Left + 3, query.Top, Math.Max(20, query.Width - 4), 22);
+                clear.SetBounds(left + searchWidth - 36, 29, 29, 32);
+                back.SetBounds(w - 52, 28, 34, 34);
+                int[] weights = { 55, 86, 123, 85, 93, 80, 85 };
+                int total = weights.Sum();
+                int x = 0;
+                for (int i = 0; i < sections.Count; i++)
                 {
-                    using (var pick = new OpenFileDialog { Filter = "ISmart project|ISmart.csproj", Title = "Select the original ISmart.csproj" })
+                    int part = w >= total ? weights[i] : weights[i] * w / total;
+                    sections[i].SetBounds(x, 102, Math.Max(1, part - 2), 36);
+                    x += part;
+                }
+                count.SetBounds(3, 145, Math.Max(1, w - 178), 33);
+                locate.SetBounds(w - 164, 145, 163, 32);
+                cards.SetBounds(0, 186, w, Math.Max(1, Height - 186));
+                cards.MeasureCards(false);
+                Invalidate();
+                arranging = false;
+            }
+
+            private void RefreshResults()
+            {
+                var terms = query.Text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                var filtered = entries.Where(id => terms.All(word =>
+                    Keywords(id).IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0));
+                if (group == 4) filtered = filtered.Where(id => app.favorites.Contains(id));
+                else if (group == 5) filtered = filtered.Where(id => app.recentScreens.Contains(id));
+                else if (group != 0) filtered = filtered.Where(id => Kind(id) == categories[group]);
+                results.Clear();
+                if (group == 5) results.AddRange(filtered.OrderBy(id => app.recentScreens.IndexOf(id)));
+                else results.AddRange(filtered.OrderByDescending(id => terms.Length > 0 &&
+                    NameOf(id).StartsWith(query.Text.Trim(), StringComparison.OrdinalIgnoreCase))
+                    .ThenByDescending(id => app.favorites.Contains(id))
+                    .ThenByDescending(id => available.Contains(id))
+                    .ThenBy(id => id < FirstScreen ? 2 : ScreenInfo(id)[4] != "0" ? 0 : 1).ThenBy(id => NameOf(id)));
+                clear.Visible = query.TextLength > 0;
+                prompt.Visible = !clear.Visible;
+                for (int i = 0; i < sections.Count; i++)
+                {
+                    var b = sections[i];
+                    b.BackColor = i == group ? Jade : app.Surface;
+                    b.ForeColor = i == group ? Color.White : app.Muted;
+                    b.FlatAppearance.MouseOverBackColor = i == group ? Color.FromArgb(0, 88, 78) : app.Hover;
+                }
+                int missing = results.Count(id => !available.Contains(id));
+                count.Text = results.Count + (results.Count == 1 ? " screen" : " screens") +
+                    (missing > 0 ? "    ·    " + missing + " need ERP source" : "    ·    Select a star to pin a screen");
+                cards.MeasureCards(true);
+                Invalidate();
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                if (app == null || query == null || Width < 20) return;
+                var g = e.Graphics;
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                var banner = new Rectangle(0, 0, Width - 1, 89);
+                using (var path = Round(banner, 14))
+                using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(banner, Navy, Color.FromArgb(0, 100, 97), 15f))
+                {
+                    g.FillPath(fill, path);
+                    var state = g.Save();
+                    g.SetClip(path);
+                    using (var pen = new Pen(Color.FromArgb(32, 133, 235, 212), 1))
+                        for (int i = 0; i < 12; i++) g.DrawEllipse(pen, Width / 3 - 55 + i * 9, 7 + i * 3, 220, 154);
+                    g.Restore(state);
+                }
+                using (var font = Face(11, true))
+                    TextRenderer.DrawText(g, "ISmart    /    SCREEN DIRECTORY", font, new Point(21, 14), Color.FromArgb(147, 231, 215));
+                var rect = new Rectangle(query.Left - 40, 22, query.Width + 80, 46);
+                using (var shape = Round(rect, 10))
+                using (var brush = new SolidBrush(app.Surface))
+                using (var edge = new Pen(query.Focused ? Color.FromArgb(104, 219, 192) : app.Surface, 2))
+                using (var pen = new Pen(app.Muted, 2))
+                {
+                    g.FillPath(brush, shape); g.DrawPath(edge, shape);
+                    g.DrawEllipse(pen, rect.X + 14, 37, 12, 12);
+                    g.DrawLine(pen, rect.X + 25, 48, rect.X + 31, 54);
+                }
+            }
+
+            internal static System.Drawing.Drawing2D.GraphicsPath Round(Rectangle r, int radius)
+            {
+                var p = new System.Drawing.Drawing2D.GraphicsPath();
+                int d = radius * 2;
+                p.AddArc(r.Left, r.Top, d, d, 180, 90);
+                p.AddArc(r.Right - d, r.Top, d, d, 270, 90);
+                p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+                p.AddArc(r.Left, r.Bottom - d, d, d, 90, 90);
+                p.CloseFigure();
+                return p;
+            }
+
+            protected override bool ProcessCmdKey(ref Message msg, Keys key)
+            {
+                if (key == Keys.Escape)
+                {
+                    if (query.TextLength > 0) query.Clear(); else app.OpenPage(app.active);
+                    return true;
+                }
+                if (key == Keys.Enter && (query.Focused || cards.Focused)) { cards.OpenSelected(); return true; }
+                if (key == (Keys.Control | Keys.D)) { cards.PinSelected(); return true; }
+                if (key == Keys.Down || key == Keys.Up || key == Keys.PageDown || key == Keys.PageUp ||
+                    (cards.Focused && (key == Keys.Left || key == Keys.Right)))
+                {
+                    cards.MoveSelection(key); return true;
+                }
+                return base.ProcessCmdKey(ref msg, key);
+            }
+
+            private sealed class CardCanvas : Panel
+            {
+                private readonly ScreenBrowser host;
+                private readonly VScrollBar bar = new VScrollBar();
+                private readonly ToolTip hint = new ToolTip();
+                private readonly Font nameFont = Face(15, true), metaFont = Face(12, true);
+                private readonly Font starFont = new Font("Segoe UI Symbol", 20, FontStyle.Regular, GraphicsUnit.Pixel);
+                private int columns = 1, cellWidth = 270, selection, hot = -1;
+                private const int Step = 108;
+
+                internal CardCanvas(ScreenBrowser parent)
+                {
+                    host = parent;
+                    SetStyle(ControlStyles.Selectable | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint |
+                        ControlStyles.AllPaintingInWmPaint, true);
+                    TabStop = true;
+                    AccessibleName = "Screen results. Arrows to select, Enter to open, Ctrl+D to favorite.";
+                    BackColor = host.app.Paper;
+                    bar.Dock = DockStyle.Right;
+                    bar.SmallChange = Step / 2;
+                    bar.ValueChanged += delegate { hot = -1; Invalidate(); };
+                    Controls.Add(bar);
+                }
+
+                private int Limit { get { return Math.Max(0, bar.Maximum - bar.LargeChange + 1); } }
+
+                internal void MeasureCards(bool reset)
+                {
+                    int w = Math.Max(1, ClientSize.Width - SystemInformation.VerticalScrollBarWidth);
+                    columns = Math.Max(1, Math.Min(4, w / 285));
+                    cellWidth = Math.Max(1, w / columns);
+                    int extent = (host.results.Count + columns - 1) / columns * Step;
+                    bar.LargeChange = Math.Max(1, Height);
+                    bar.Maximum = Math.Max(0, extent - 1);
+                    bar.Visible = extent > Height;
+                    bar.Value = reset ? 0 : Math.Min(bar.Value, Limit);
+                    if (reset) selection = 0;
+                    hot = -1;
+                    Invalidate();
+                }
+
+                private Rectangle BoundsAt(int i)
+                {
+                    return new Rectangle((i % columns) * cellWidth + 2, (i / columns) * Step - bar.Value + 2, cellWidth - 12, Step - 12);
+                }
+
+                private int Hit(Point p)
+                {
+                    if (p.X < 0 || p.X >= cellWidth * columns || p.Y < 0) return -1;
+                    int index = (p.Y + bar.Value) / Step * columns + p.X / cellWidth;
+                    return index < host.results.Count && BoundsAt(index).Contains(p) ? index : -1;
+                }
+
+                protected override void OnMouseMove(MouseEventArgs e)
+                {
+                    base.OnMouseMove(e);
+                    int index = Hit(e.Location);
+                    if (index == hot) return;
+                    hot = index;
+                    Cursor = hot >= 0 ? Cursors.Hand : Cursors.Default;
+                    if (hot < 0) hint.SetToolTip(this, "");
+                    else
                     {
-                        if (pick.ShowDialog(dialog) != DialogResult.OK) return;
-                        sourceRoot = Path.GetDirectoryName(pick.FileName);
-                        filter();
+                        int id = host.results[hot];
+                        hint.SetToolTip(this, host.NameOf(id) + (id < FirstScreen ? "" : Environment.NewLine + ScreenInfo(id)[3]));
                     }
-                });
-                Caption(dialog, "Offline preview   /   No database actions", 20, 420, 660, 26, 13, Muted);
-                filter();
-                dialog.Shown += delegate { query.Focus(); };
-                if (dialog.ShowDialog(this) == DialogResult.OK) OpenPage(keys[result.SelectedIndex]);
+                    Invalidate();
+                }
+
+                protected override void OnMouseLeave(EventArgs e)
+                {
+                    base.OnMouseLeave(e); hot = -1; Invalidate();
+                }
+
+                protected override void OnMouseWheel(MouseEventArgs e)
+                {
+                    ScrollBy(-Math.Sign(e.Delta) * Step);
+                    var handled = e as HandledMouseEventArgs;
+                    if (handled != null) handled.Handled = true;
+                }
+
+                internal void ScrollBy(int pixels)
+                {
+                    bar.Value = Math.Max(0, Math.Min(Limit, bar.Value + pixels));
+                }
+
+                protected override void OnMouseDown(MouseEventArgs e)
+                {
+                    base.OnMouseDown(e);
+                    if (e.Button != MouseButtons.Left) return;
+                    int i = Hit(e.Location);
+                    if (i < 0) return;
+                    Focus(); selection = i;
+                    var r = BoundsAt(i);
+                    if (e.X > r.Right - 45 && e.Y < r.Top + 46) PinSelected();
+                    else OpenSelected();
+                }
+
+                internal void PinSelected()
+                {
+                    if (selection >= host.results.Count) return;
+                    int id = host.results[selection];
+                    if (!host.app.favorites.Add(id)) host.app.favorites.Remove(id);
+                    host.RefreshResults();
+                }
+
+                internal void OpenSelected()
+                {
+                    if (selection >= host.results.Count) return;
+                    int id = host.results[selection];
+                    if (!host.available.Contains(id)) { host.Locate(); return; }
+                    host.app.OpenPage(id);
+                }
+
+                internal void MoveSelection(Keys key)
+                {
+                    if (host.results.Count == 0) return;
+                    int shift = key == Keys.Left ? -1 : key == Keys.Right ? 1 : key == Keys.Down ? columns :
+                        key == Keys.Up ? -columns : (key == Keys.PageUp ? -1 : 1) * Math.Max(1, Height / Step) * columns;
+                    selection = Math.Max(0, Math.Min(host.results.Count - 1, selection + shift));
+                    var r = BoundsAt(selection);
+                    if (r.Top < 0) ScrollBy(r.Top - 2);
+                    else if (r.Bottom > Height) ScrollBy(r.Bottom - Height + 2);
+                    Focus(); Invalidate();
+                }
+
+                protected override void OnPaint(PaintEventArgs e)
+                {
+                    base.OnPaint(e);
+                    if (cellWidth < 120 || host == null) return;
+                    var g = e.Graphics;
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    if (host.results.Count == 0)
+                    {
+                        string message = host.group == 4 ? "Star a screen to add it to Favorites." :
+                            host.group == 5 ? "Screens you open will appear here." : "No matching screens. Try All or clear your search.";
+                        TextRenderer.DrawText(g, message, nameFont, ClientRectangle, host.app.Muted,
+                            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+                        return;
+                    }
+                    int start = bar.Value / Step * columns;
+                    int end = Math.Min(host.results.Count, start + (Height / Step + 2) * columns);
+                    for (int i = start; i < end; i++) DrawCard(g, i);
+                }
+
+                private void DrawCard(Graphics g, int i)
+                {
+                    var app = host.app;
+                    int id = host.results[i];
+                    string type = host.Kind(id);
+                    bool favorite = app.favorites.Contains(id), selected = i == (hot >= 0 ? hot : selection);
+                    var r = BoundsAt(i);
+                    Color color = type == "Masters" ? (app.dark ? Color.LightSkyBlue : Color.FromArgb(38, 92, 181)) :
+                        type == "Reports" ? (app.dark ? Color.Plum : Color.FromArgb(112, 70, 173)) :
+                        type == "Samples" ? (app.dark ? Color.Khaki : Color.FromArgb(158, 82, 9)) : app.Accent;
+                    using (var shape = Round(r, 11))
+                    using (var bg = new SolidBrush(i == hot ? app.Hover : app.Surface))
+                    using (var edge = new Pen(selected ? app.Accent : app.dark ? Color.FromArgb(50, 72, 96) : Color.FromArgb(216, 226, 235), selected ? 2f : 1f))
+                    {
+                        g.FillPath(bg, shape); g.DrawPath(edge, shape);
+                    }
+                    int x = r.X + 14, y = r.Y + 13;
+                    using (var badge = Round(new Rectangle(x, y, 32, 32), 9))
+                    using (var soft = new SolidBrush(Color.FromArgb(32, color)))
+                    using (var pen = new Pen(color, 1.8f))
+                    {
+                        g.FillPath(soft, badge);
+                        if (type == "Masters")
+                        {
+                            for (int a = 0; a < 4; a++) g.DrawRectangle(pen, x + 8 + 10 * (a % 2), y + 8 + 10 * (a / 2), 6, 6);
+                        }
+                        else if (type == "Reports")
+                        {
+                            g.DrawLine(pen, x + 9, y + 23, x + 9, y + 16);
+                            g.DrawLine(pen, x + 16, y + 23, x + 16, y + 8);
+                            g.DrawLine(pen, x + 23, y + 23, x + 23, y + 12);
+                        }
+                        else
+                        {
+                            g.DrawLines(pen, new[] { new Point(x + 7, y + 11), new Point(x + 24, y + 11), new Point(x + 19, y + 6) });
+                            g.DrawLines(pen, new[] { new Point(x + 25, y + 21), new Point(x + 8, y + 21), new Point(x + 13, y + 26) });
+                        }
+                    }
+                    var flags = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
+                    string kind = host.Module == null ? host.Area(id) + "  /  " + type : type;
+                    TextRenderer.DrawText(g, kind, metaFont, new Rectangle(x + 41, y, r.Width - 105, 32), color, flags);
+                    TextRenderer.DrawText(g, favorite ? "★" : "☆", starFont, new Rectangle(r.Right - 38, y - 3, 34, 34),
+                        favorite ? Color.FromArgb(224, 152, 19) : app.Muted, flags);
+                    TextRenderer.DrawText(g, host.NameOf(id), nameFont, new Rectangle(x - 2, y + 34, r.Width - 52, 44),
+                        app.Ink, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
+                    TextRenderer.DrawText(g, host.available.Contains(id) ? "›" : "+", starFont,
+                        new Rectangle(r.Right - 32, y + 34, 26, 40), app.Accent, flags);
+                }
+
+                protected override void Dispose(bool disposing)
+                {
+                    if (disposing) { nameFont.Dispose(); metaFont.Dispose(); starFont.Dispose(); hint.Dispose(); }
+                    base.Dispose(disposing);
+                }
             }
         }
 

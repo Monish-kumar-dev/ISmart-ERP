@@ -175,6 +175,8 @@ namespace ISmartDemo
             AcceptButton = null;
             ClearControls(this);
             data = null;
+            DismissBrowser();
+            favorites.Clear(); recentScreens.Clear();
             ResetScreens();
             views.Clear(); filters.Clear(); tables.Clear(); remembered.Clear(); tabs.Clear(); nav.Clear();
             days = 7; active = 0; chartPage = 1;
@@ -205,6 +207,11 @@ namespace ISmartDemo
 
         private void Build()
         {
+            bool restoreBrowser = browser != null;
+            string module = restoreBrowser ? browser.Module : null;
+            string term = restoreBrowser ? browser.FilterText : "";
+            int group = restoreBrowser ? browser.Category : 0;
+            DismissBrowser();
             RememberFields();
             foreach (var pair in filters) remembered[pair.Key] = pair.Value.Text;
             SuspendLayout();
@@ -240,6 +247,11 @@ namespace ISmartDemo
             body.SizeChanged += delegate { if (active == 0 && views.ContainsKey(0) && !views[0].IsDisposed && WindowState != FormWindowState.Minimized) Dashboard(); };
             foreach (int page in tabs.ToArray()) EnsureView(page);
             OpenPage(active);
+            if (restoreBrowser)
+            {
+                Browse(module);
+                browser.Restore(term, group);
+            }
         }
 
         private void EnsureView(int page)
@@ -253,6 +265,13 @@ namespace ISmartDemo
 
         private void OpenPage(int page)
         {
+            DismissBrowser();
+            if (page > 0)
+            {
+                recentScreens.Remove(page);
+                recentScreens.Insert(0, page);
+                if (recentScreens.Count > 24) recentScreens.RemoveAt(24);
+            }
             if (!tabs.Contains(page)) tabs.Add(page);
             active = page;
             EnsureView(page);
@@ -483,7 +502,7 @@ namespace ISmartDemo
             if (data != null)
             {
                 if (key == (Keys.Control | Keys.K)) { FindScreen(); return true; }
-                if (key == (Keys.Control | Keys.W)) { ClosePage(active); return true; }
+                if (key == (Keys.Control | Keys.W)) { if (browser != null) OpenPage(active); else ClosePage(active); return true; }
                 if (key == (Keys.Control | Keys.Tab) || key == (Keys.Control | Keys.Shift | Keys.Tab))
                 {
                     int step = (key & Keys.Shift) == 0 ? 1 : -1;
