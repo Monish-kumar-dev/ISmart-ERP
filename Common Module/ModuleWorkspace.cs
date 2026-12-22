@@ -120,7 +120,7 @@ namespace SWOT_MFG
         }
     }
 
-    internal sealed class ModuleWorkspace : Panel
+    internal sealed partial class ModuleWorkspace : Panel
     {
         private sealed class Entry
         {
@@ -194,6 +194,7 @@ namespace SWOT_MFG
                 b.Click += delegate { mode = index; RefreshCards(); };
                 Controls.Add(b);
             }
+            InitInsights(owner);
             Resize += delegate { Arrange(); };
             owner.Controls.Add(this);
             owner.Activated += delegate { if (Visible) RefreshCards(); };
@@ -222,8 +223,7 @@ namespace SWOT_MFG
         {
             Show();
             BringToFront();
-            Arrange();
-            RefreshCards();
+            SelectSection(0);
             search.Focus();
             search.SelectAll();
         }
@@ -243,7 +243,14 @@ namespace SWOT_MFG
             entry.Launch.Click += delegate { OpenEntry(entry); };
             WorkspaceStyle.Style(entry.Pin, "☆", false);
             entry.Pin.Font = new Font("Segoe UI Symbol", 15);
-            entry.Pin.Click += delegate { entry.Favorite = !entry.Favorite; RefreshCards(); };
+            entry.Favorite = pins.Contains(name);
+            entry.Pin.Click += delegate
+            {
+                entry.Favorite = !entry.Favorite;
+                if (entry.Favorite) pins.Add(name); else pins.Remove(name);
+                Preferences(true);
+                RefreshCards();
+            };
             entry.Card.Controls.AddRange(new Control[] { entry.Launch, entry.Pin, category });
             entry.Card.Resize += delegate
             {
@@ -254,6 +261,11 @@ namespace SWOT_MFG
             };
             grid.Controls.Add(entry.Card);
             entries.Add(entry);
+            if (history.Contains(name))
+            {
+                recent.Add(entry);
+                recent.Sort((a, b) => history.IndexOf(a.Name).CompareTo(history.IndexOf(b.Name)));
+            }
         }
 
         private IEnumerable<Entry> Matches()
@@ -304,6 +316,11 @@ namespace SWOT_MFG
             if (!item.Allowed) { RefreshCards(); return; }
             recent.Remove(item);
             recent.Insert(0, item);
+            if (recent.Count > 12) recent.RemoveAt(12);
+            history.Remove(item.Name);
+            history.Insert(0, item.Name);
+            if (history.Count > 12) history.RemoveAt(12);
+            Preferences(true);
             item.Open(item.Source, EventArgs.Empty);
             if (!IsDisposed && Visible) RefreshCards();
         }
@@ -327,16 +344,11 @@ namespace SWOT_MFG
                 matches[i].Card.TabIndex = i;
             }
             grid.ResumeLayout(true);
-            for (int i = 0; i < filters.Length; i++)
-            {
-                filters[i].BackColor = mode == i ? WorkspaceStyle.Ink : Color.White;
-                filters[i].ForeColor = mode == i ? Color.White : WorkspaceStyle.Ink;
-                filters[i].FlatAppearance.MouseOverBackColor = mode == i ? WorkspaceStyle.Accent : Color.FromArgb(218, 240, 237);
-            }
             summary.Text = matches.Count > 0 ? "Search modules   ·   Ctrl+K from either home   ·   Enter opens first result" :
                 search.TextLength > 0 ? "No matches. Press Esc to clear search." :
-                mode == 1 ? "Select a star in All modules to add a favorite for this session." :
+                mode == 1 ? "Select a star in All modules to save a favorite." :
                 mode == 2 ? "Modules opened here will appear in Recent." : "No available modules. Check Classic home.";
+            ApplyPalette();
         }
 
         private void Arrange()
@@ -357,6 +369,8 @@ namespace SWOT_MFG
             title.SetBounds(pad, y, Math.Max(1, width - 260), unit + 10);
             findScreen.SetBounds(w - pad - 252, y + 5, 252, unit);
             y += unit + 14;
+            LayoutInsights(pad, width, y, unit);
+            y += unit + 6;
             summary.SetBounds(pad, y, width, unit);
             y += unit;
             int filterWidth = Math.Min(136, width / 3);

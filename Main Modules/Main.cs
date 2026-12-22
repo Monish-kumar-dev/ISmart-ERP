@@ -70,6 +70,9 @@ namespace SWOT_MFG
                 workspace.Add(PanDash, "Dashboard", "Insights", PanDash_Click);
                 workspace.Add(MISPanel, "MIS", "Insights", MISPanel_Click);
                 workspace.Add(pnlAdmin, "Admin", "System", pnlAdmin_Click);
+                workspace.AttachInbox(EmployeeCode, LinkWorkOrder, LinkNotification,
+                    delegate { LinkWorkOrder_LinkClicked(LinkWorkOrder, new LinkLabelLinkClickedEventArgs(null)); },
+                    delegate { LinkNotification_LinkClicked(LinkNotification, new LinkLabelLinkClickedEventArgs(null)); });
                 workspace.ShowWorkspace();
             };
         }

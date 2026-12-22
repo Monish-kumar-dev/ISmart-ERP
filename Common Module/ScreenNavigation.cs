@@ -62,6 +62,7 @@ namespace SWOT_MFG
             status.SetBounds(20, 405, 660, 44);
             status.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
             Controls.AddRange(new Control[] { query, results, status, title });
+            ModuleWorkspace.StyleUtility(this);
             var windows = Application.OpenForms.Cast<Form>().Where(f => f.Visible && f.Enabled).ToArray();
             var bars = windows.SelectMany(f => f.Controls.OfType<ScreenNavigation>()).ToList();
             foreach (var bar in bars) bar.CollectTabs(choices);

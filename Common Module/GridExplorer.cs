@@ -166,6 +166,7 @@ namespace SWOT_MFG
                 RefreshRows();
             };
             Controls.AddRange(new Control[] { search, columns, export, title, count, label, table });
+            ModuleWorkspace.StyleUtility(this);
             search.TextChanged += delegate { RefreshRows(); };
             RefreshRows();
         }
@@ -197,6 +198,7 @@ namespace SWOT_MFG
                     if (e.NewValue == CheckState.Unchecked && list.CheckedItems.Count == 1) e.NewValue = CheckState.Checked;
                 };
                 dialog.Controls.AddRange(new Control[] { list, all, apply });
+                ModuleWorkspace.StyleUtility(dialog);
                 if (dialog.ShowDialog(this) != DialogResult.OK || list.CheckedItems.Count == 0) return;
                 foreach (int index in list.CheckedIndices) table.Columns[index].Visible = true;
                 for (int i = 0; i < headers.Count; i++) table.Columns[i].Visible = list.GetItemChecked(i);

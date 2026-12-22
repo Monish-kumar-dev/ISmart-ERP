@@ -6072,6 +6072,7 @@
     </Compile>
     <Compile Include="Program.cs" />
     <Compile Include="Common Module\ModuleWorkspace.cs" />
+    <Compile Include="Common Module\WorkspaceInsights.cs" />
     <Compile Include="Common Module\ScreenNavigation.cs" />
     <Compile Include="Common Module\ErpTheme.cs" />
     <Compile Include="Common Module\GridExplorer.cs" />
