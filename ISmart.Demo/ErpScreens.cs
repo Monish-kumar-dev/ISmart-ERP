@@ -788,10 +788,10 @@ namespace ISmartDemo
         {
             private readonly Desk app;
             private readonly Panel editor, register;
-            private readonly Label title, crumb, caption, message, total, foot, codeLabel, nameLabel;
+            private readonly Label caption, message, total, foot;
             private readonly TextBox code, name, search;
             private readonly Panel codeBox, nameBox, searchBox;
-            private readonly UnitButton submit, cancel, export, clear, more;
+            private readonly UnitButton submit, cancel, export, clear, more, filterColumn;
             private readonly DataGridView grid;
             private string editing;
             private bool changing;
@@ -806,26 +806,25 @@ namespace ISmartDemo
                 MinimumSize = new Size(590, 423);
                 Dock = DockStyle.Fill;
                 warning = app.dark ? Color.LightSalmon : Color.FromArgb(175, 46, 61);
-                crumb = Caption(this, "MARKETING    /    MASTERS", 0, 0, 260, 18, 11, app.Accent, true);
-                title = Caption(this, "UOM Master", 0, 18, 340, 36, 25, app.Ink, true);
-                more = new UnitButton(app, this, "Screens", "menu", false, delegate { app.Browse("Marketing"); });
-                export = new UnitButton(app, this, "Export CSV", "export", false, ExportRows);
+                banner = new Banner(app);
+                Controls.Add(banner);
+                more = new UnitButton(app, banner, "Screens", "menu", false, delegate { app.Browse("Marketing"); });
+                export = new UnitButton(app, banner, "Export", "export", false, OpenExport);
+                motion.Tick += delegate { Animate(); };
                 editor = new Sheet(app);
                 register = new Sheet(app);
                 Controls.AddRange(new Control[] { editor, register });
                 caption = Caption(editor, "Add unit", 18, 8, 140, 26, 16, app.Ink, true);
-                codeLabel = Caption(editor, "UOM code  *", 18, 39, 145, 20, 13, app.Muted, true);
-                nameLabel = Caption(editor, "UOM name  *", 180, 39, 160, 20, 13, app.Muted, true);
                 code = new TextBox { Name = "TxtUOMCode", MaxLength = 50, CharacterCasing = CharacterCasing.Upper, AccessibleName = "UOM code" };
                 name = new TextBox { Name = "TxtUOMName", MaxLength = 150, AccessibleName = "UOM name" };
                 search = new TextBox { Name = "TxtSUOMCode", AccessibleName = "Filter by UOM code or name" };
-                codeBox = Field(editor, code, false);
-                nameBox = Field(editor, name, false);
+                codeBox = new EntryField(this, editor, code, false);
+                nameBox = new EntryField(this, editor, name, false);
                 submit = new UnitButton(app, editor, "Save", "save", true, SaveUnit);
                 cancel = new UnitButton(app, editor, "Cancel", "cancel", false, delegate { ResetEditor(); Notify("Ready to add a unit.", false); });
                 message = Caption(editor, "", 18, 106, 460, 22, 13, app.Muted);
                 total = Caption(register, "", 18, 12, 175, 36, 16, app.Ink, true);
-                searchBox = Field(register, search, true);
+                searchBox = new EntryField(this, register, search, true);
                 var hint = Caption(searchBox, "Search code or name", 35, 6, 160, 24, 13, app.Muted);
                 hint.BackColor = app.Paper;
                 hint.Cursor = Cursors.IBeam;
@@ -835,7 +834,19 @@ namespace ISmartDemo
                 search.LostFocus += delegate { hint.Visible = search.TextLength == 0; };
                 search.TextChanged += delegate { hint.Visible = search.TextLength == 0 && !search.Focused; };
                 clear = new UnitButton(app, register, "Show all", "clear", false, ShowAll);
-                grid = new DataGridView {
+                filterColumn = new UnitButton(app, register, "Both", "filter", false, delegate
+                {
+                    scope = (scope + 1) % 3;
+                    filterColumn.Text = scope == 0 ? "Both" : scope == 1 ? "Code" : "Name";
+                    hint.Text = scope == 0 ? "Search code or name" : scope == 1 ? "Search UOM code" : "Search UOM name";
+                    pageIndex = 0; Fill(); search.Focus();
+                });
+                filterColumn.AccessibleName = "Filter by both fields, code or name";
+                previous = new UnitButton(app, register, "Prev", "prev", false, () => ChangePage(-1));
+                next = new UnitButton(app, register, "Next", "next", false, () => ChangePage(1));
+                pageNumber = Caption(register, "", 0, 0, 64, 29, 13, app.Ink, true);
+                pageNumber.TextAlign = ContentAlignment.MiddleCenter;
+                grid = new SmoothTable {
                     Name = "GrdUOM", AccessibleName = "Unit register", ReadOnly = true,
                     AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
                     MultiSelect = false, RowHeadersVisible = false, BorderStyle = BorderStyle.None,
@@ -869,17 +880,26 @@ namespace ISmartDemo
                         UseColumnTextForButtonValue = true, AutoSizeMode = DataGridViewAutoSizeColumnMode.None, Width = 100 };
                     grid.Columns.Add(column);
                 }
+                grid.Columns[0].SortMode = grid.Columns[1].SortMode = DataGridViewColumnSortMode.Programmatic;
+                grid.ColumnHeaderMouseClick += delegate(object sender, DataGridViewCellMouseEventArgs e)
+                {
+                    if (e.ColumnIndex < 0 || e.ColumnIndex > 1 || e.Button != MouseButtons.Left) return;
+                    reverse = sortedBy == e.ColumnIndex && !reverse;
+                    sortedBy = e.ColumnIndex; pageIndex = 0; Fill();
+                };
+                grid.RowPrePaint += PaintRow;
                 grid.CellPainting += PaintAction;
                 grid.CellMouseEnter += delegate(object sender, DataGridViewCellEventArgs e)
                 {
                     hoverRow = e.RowIndex; hoverCol = e.ColumnIndex;
+                    if (hoverRow >= 0 && hoverRow < grid.Rows.Count) grid.InvalidateRow(hoverRow);
                     if (hoverRow >= 0 && hoverCol >= 2) { grid.Cursor = Cursors.Hand; grid.InvalidateCell(hoverCol, hoverRow); }
                 };
                 grid.CellMouseLeave += delegate
                 {
-                    int row = hoverRow, col = hoverCol;
+                    int row = hoverRow;
                     hoverRow = hoverCol = -1; grid.Cursor = Cursors.Default;
-                    if (row >= 0 && row < grid.RowCount && col >= 2) grid.InvalidateCell(col, row);
+                    if (row >= 0 && row < grid.RowCount) grid.InvalidateRow(row);
                 };
                 grid.CellContentClick += delegate(object sender, DataGridViewCellEventArgs e)
                 {
@@ -897,12 +917,18 @@ namespace ISmartDemo
                 if (state != null)
                 {
                     string value;
+                    if (state.TryGetValue("scope", out value)) scope = Int32.Parse(value);
+                    if (state.TryGetValue("page", out value)) pageIndex = Int32.Parse(value);
+                    if (state.TryGetValue("sort", out value)) sortedBy = Int32.Parse(value);
+                    reverse = state.TryGetValue("reverse", out value) && value == "True";
+                    filterColumn.Text = scope == 0 ? "Both" : scope == 1 ? "Code" : "Name";
+                    hint.Text = scope == 0 ? "Search code or name" : scope == 1 ? "Search UOM code" : "Search UOM name";
                     if (state.TryGetValue("editing", out value) && value != null && app.units.ContainsKey(value)) editing = value;
                     if (state.TryGetValue(code.Name, out value)) code.Text = value;
                     if (state.TryGetValue(name.Name, out value)) name.Text = value;
                     if (state.TryGetValue(search.Name, out value)) search.Text = value;
                 }
-                search.TextChanged += delegate { Fill(); };
+                search.TextChanged += delegate { pageIndex = 0; Fill(); };
                 code.KeyDown += delegate(object sender, KeyEventArgs e)
                 {
                     if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; name.Focus(); }
@@ -917,7 +943,8 @@ namespace ISmartDemo
 
             internal Dictionary<string,string> Draft()
             {
-                return new Dictionary<string,string> { { "editing", editing }, { code.Name, code.Text },
+                return new Dictionary<string,string> { { "scope", scope.ToString() }, { "page", pageIndex.ToString() },
+                    { "sort", sortedBy.ToString() }, { "reverse", reverse.ToString() }, { "editing", editing }, { code.Name, code.Text },
                     { name.Name, name.Text }, { search.Name, search.Text } };
             }
 
@@ -944,35 +971,9 @@ namespace ISmartDemo
                 }
             }
 
-            private Panel Field(Panel parent, TextBox text, bool filter)
+            private sealed class SmoothTable : DataGridView
             {
-                var field = new Panel { BackColor = app.Surface };
-                parent.Controls.Add(field);
-                text.Font = Face(15);
-                text.BackColor = app.Paper; text.ForeColor = app.Ink; text.BorderStyle = BorderStyle.None;
-                field.Controls.Add(text);
-                field.Resize += delegate
-                {
-                    int left = filter ? 35 : 12;
-                    text.SetBounds(left, (field.Height - text.PreferredHeight) / 2, Math.Max(1, field.Width - left - 10), text.PreferredHeight);
-                    field.Invalidate();
-                };
-                field.Click += delegate { text.Focus(); };
-                text.GotFocus += delegate { field.Invalidate(); };
-                text.LostFocus += delegate { field.Invalidate(); };
-                field.Paint += delegate(object sender, PaintEventArgs e)
-                {
-                    if (field.Width < 20) return;
-                    var g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    using (var p = ScreenBrowser.Round(new Rectangle(1, 1, field.Width - 3, field.Height - 3), 7))
-                    using (var fill = new SolidBrush(app.Paper))
-                    using (var edge = new Pen(text.Focused ? app.Accent : app.dark ? Color.FromArgb(61, 82, 105) : Color.FromArgb(202, 215, 227), text.Focused ? 2 : 1))
-                    {
-                        g.FillPath(fill, p); g.DrawPath(edge, p);
-                    }
-                    if (filter) Glyph(g, "search", 10, (field.Height - 16) / 2, app.Muted);
-                };
-                return field;
+                internal SmoothTable() { DoubleBuffered = true; }
             }
 
             private void ArrangeUnits()
@@ -980,25 +981,243 @@ namespace ISmartDemo
                 int w = ClientSize.Width;
                 if (w < 590 || changing) return;
                 changing = true;
-                int top = 62;
-                export.SetBounds(w - 260, 9, 137, 38); more.SetBounds(w - 115, 9, 114, 38);
-                title.Width = w - 270;
-                editor.SetBounds(0, top, w, 141);
-                int codeWidth = Math.Min(230, Math.Max(117, w / 5));
+                int h = Height < 525 ? 68 : 82;
+                banner.SetBounds(0, 0, w, h);
+                export.SetBounds(w - 249, (h - 38) / 2, 109, 38);
+                more.SetBounds(w - 130, (h - 38) / 2, 112, 38);
+                editor.SetBounds(0, h + 11, w, 126);
+                int codeWidth = Math.Min(244, Math.Max(134, w / 5));
                 int buttonX = w - 228;
-                codeBox.SetBounds(18, 61, codeWidth, 39);
-                nameLabel.Left = codeBox.Right + 14;
-                nameBox.SetBounds(nameLabel.Left, 61, buttonX - nameLabel.Left - 14, 39);
-                submit.SetBounds(buttonX, 61, 101, 39); cancel.SetBounds(buttonX + 109, 61, 101, 39);
-                message.Width = w - 36;
-                register.SetBounds(0, editor.Bottom + 10, w, Height - editor.Bottom - 10);
-                clear.SetBounds(w - 132, 12, 114, 37);
-                int filterWidth = Math.Min(365, w - 326);
-                searchBox.SetBounds(clear.Left - filterWidth - 8, 12, filterWidth, 37);
-                total.Width = searchBox.Left - 24;
-                grid.SetBounds(14, 60, w - 28, Math.Max(80, register.Height - 99));
-                foot.SetBounds(18, register.Height - 37, w - 36, 31);
+                codeBox.SetBounds(16, 36, codeWidth, 55);
+                nameBox.SetBounds(codeBox.Right + 8, 36, buttonX - codeBox.Right - 20, 55);
+                submit.SetBounds(buttonX, 41, 101, 44); cancel.SetBounds(buttonX + 109, 41, 101, 44);
+                message.SetBounds(18, 94, w - 70, 23);
+                register.SetBounds(0, editor.Bottom + 11, w, Height - editor.Bottom - 11);
+                clear.SetBounds(w - 125, 12, 110, 38);
+                int filterWidth = Math.Min(365, w - 384);
+                searchBox.SetBounds(clear.Left - filterWidth - 7, 11, filterWidth, 41);
+                filterColumn.SetBounds(searchBox.Left - 100, 12, 94, 38);
+                total.Width = filterColumn.Left - 25;
+                grid.SetBounds(14, 60, w - 28, Math.Max(78, register.Height - 109));
+                int bottom = register.Height - 42;
+                previous.SetBounds(w - 248, bottom, 80, 33);
+                pageNumber.SetBounds(w - 168, bottom, 72, 33);
+                next.SetBounds(w - 96, bottom, 80, 33);
+                foot.SetBounds(18, bottom, w - (maxPage > 0 ? 270 : 36), 33);
                 changing = false;
+            }
+
+            private readonly Banner banner;
+            private readonly UnitButton previous, next;
+            private readonly Label pageNumber;
+            private readonly Timer motion = new Timer { Interval = 16 };
+            private readonly System.Diagnostics.Stopwatch clock = new System.Diagnostics.Stopwatch();
+            private readonly List<KeyValuePair<string,string>> matches = new List<KeyValuePair<string,string>>();
+            private const int PageSize = 10;
+            private int pageIndex, sortedBy, scope;
+            private bool reverse, invalid;
+            private string savedCode;
+            private int maxPage { get { return Math.Max(0, (matches.Count - 1) / PageSize); } }
+
+            private static Color Mix(Color a, Color b, float ratio)
+            {
+                ratio = Math.Max(0f, Math.Min(1f, ratio));
+                return Color.FromArgb((int)(a.R + (b.R - a.R) * ratio), (int)(a.G + (b.G - a.G) * ratio),
+                    (int)(a.B + (b.B - a.B) * ratio));
+            }
+
+            private sealed class Banner : Panel
+            {
+                private readonly Desk app;
+                internal Banner(Desk owner)
+                {
+                    app = owner;
+                    DoubleBuffered = ResizeRedraw = true;
+                    BackColor = app.Paper;
+                }
+
+                protected override void OnPaint(PaintEventArgs e)
+                {
+                    if (Width < 160) return;
+                    var g = e.Graphics;
+                    var rect = new Rectangle(0, 0, Width - 1, Height - 1);
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    using (var path = ScreenBrowser.Round(rect, 14))
+                    using (var paint = new System.Drawing.Drawing2D.LinearGradientBrush(rect, Navy, Color.FromArgb(0, 106, 99), 8f))
+                    {
+                        g.FillPath(paint, path);
+                        var state = g.Save();
+                        g.SetClip(path);
+                        using (var pen = new Pen(Color.FromArgb(44, 147, 247, 222), 1.3f))
+                        {
+                            int center = Width * 55 / 100;
+                            for (int i = 0; i < 15; i++)
+                                g.DrawBezier(pen, center - 210, 112 + i * 3, center - 20, -60 + i * 6,
+                                    center + 40, 135 - i * 7, center + 250, -65 + i * 5);
+                        }
+                        g.Restore(state);
+                    }
+                    int top = Height / 2 - 23;
+                    using (var tile = ScreenBrowser.Round(new Rectangle(20, top, 46, 46), 13))
+                    using (var soft = new SolidBrush(Color.FromArgb(35, 126, 245, 222)))
+                    using (var pen = new Pen(Color.FromArgb(135, 241, 218), 1.8f))
+                    {
+                        g.FillPath(soft, tile);
+                        var transform = g.Save();
+                        g.TranslateTransform(43, top + 23); g.RotateTransform(-40);
+                        g.DrawRectangle(pen, -14, -6, 28, 12);
+                        for (int n = 0; n < 5; n++) g.DrawLine(pen, -10 + n * 5, -6, -10 + n * 5, n % 2 == 0 ? 0 : -3);
+                        g.Restore(transform);
+                    }
+                    using (var small = Face(11, true))
+                    using (var large = Face(24, true))
+                    {
+                        TextRenderer.DrawText(g, "MARKETING   /   MASTERS", small, new Point(81, top), Color.FromArgb(157, 231, 220));
+                        TextRenderer.DrawText(g, "UOM Master", large, new Point(79, top + 14), Color.White);
+                    }
+                }
+            }
+
+            private sealed class EntryField : Panel
+            {
+                private readonly UnitMaster view;
+                private readonly TextBox input;
+                private readonly bool filter;
+                private readonly string label;
+                private readonly Label placeholder;
+                private readonly Timer timer = new Timer { Interval = 15 };
+                private readonly Font small = Face(12, true), large = Face(14);
+                private float lift, focus;
+                internal bool Error;
+
+                internal EntryField(UnitMaster master, Panel parent, TextBox text, bool searchField)
+                {
+                    view = master; input = text; filter = searchField;
+                    DoubleBuffered = ResizeRedraw = true;
+                    var app = master.app;
+                    BackColor = app.Surface;
+                    Cursor = Cursors.IBeam;
+                    label = text == master.code ? "UOM code" : "UOM name";
+                    text.BorderStyle = BorderStyle.None;
+                    text.Font = Face(15);
+                    text.BackColor = app.Paper; text.ForeColor = app.Ink;
+                    Controls.Add(text);
+                    parent.Controls.Add(this);
+                    if (filter)
+                    {
+                        placeholder = Caption(this, "Search code or name", 35, 6, 165, 24, 13, app.Muted);
+                        placeholder.BackColor = app.Paper;
+                        placeholder.Click += delegate { input.Focus(); };
+                        placeholder.BringToFront();
+                    }
+                    timer.Tick += delegate { Step(false); };
+                    Click += delegate { input.Focus(); };
+                    text.GotFocus += delegate { Pulse(); };
+                    text.LostFocus += delegate { Pulse(); };
+                    text.TextChanged += delegate
+                    {
+                        Error = false;
+                        if (!filter && (view.invalid || view.motion.Enabled)) view.SetModeHint();
+                        Pulse();
+                    };
+                    Resize += delegate { Step(true); };
+                }
+
+                private void Pulse()
+                {
+                    if (filter) placeholder.Visible = !input.Focused && input.TextLength == 0;
+                    if (!Visible || !SystemInformation.IsMenuAnimationEnabled) Step(true);
+                    else { Step(false); timer.Start(); }
+                }
+
+                private void Step(bool instant)
+                {
+                    float goal = input.Focused ? 1f : 0f;
+                    float target = input.Focused || input.TextLength > 0 ? 1f : 0f;
+                    focus += (goal - focus) * .32f;
+                    lift += (target - lift) * .32f;
+                    if (instant || (Math.Abs(focus - goal) < .025f && Math.Abs(lift - target) < .025f))
+                    {
+                        focus = goal; lift = target; timer.Stop();
+                    }
+                    int x = filter ? 35 : 13;
+                    int y = filter ? (Height - input.PreferredHeight) / 2 : (lift < .4f ? 30 : 25);
+                    input.SetBounds(x, y, Math.Max(1, Width - x - (filter ? 9 : 31)), input.PreferredHeight);
+                    Invalidate();
+                }
+
+                protected override void OnPaint(PaintEventArgs e)
+                {
+                    if (Width < 28 || Height < 20) return;
+                    var app = view.app;
+                    var g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    var color = Error ? view.warning : app.Accent;
+                    Color neutral = app.dark ? Color.FromArgb(62, 84, 108) : Color.FromArgb(208, 221, 232);
+                    using (var shape = ScreenBrowser.Round(new Rectangle(2, 2, Width - 5, Height - 5), 9))
+                    using (var bg = new SolidBrush(app.Paper))
+                    using (var border = new Pen(Error ? color : Mix(neutral, color, focus), 1 + focus))
+                    {
+                        if (focus > 0) using (var glow = new Pen(Color.FromArgb((int)(45 * focus), color), 5)) g.DrawPath(glow, shape);
+                        g.FillPath(bg, shape); g.DrawPath(border, shape);
+                    }
+                    if (filter) { Glyph(g, "search", 12, (Height - 16) / 2, app.Muted); return; }
+                    var font = lift > .45f ? small : large;
+                    int y = (int)(13 - lift * 7);
+                    var flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
+                    TextRenderer.DrawText(g, label, font, new Point(13, y), Error ? color : Mix(app.Muted, color, focus), flags);
+                    int mark = TextRenderer.MeasureText(g, label, font, new Size(150, 24), flags).Width + 17;
+                    TextRenderer.DrawText(g, "*", small, new Point(mark, y), view.warning, flags);
+                    if (Error) TextRenderer.DrawText(g, "!", large, new Point(Width - 21, 20), view.warning);
+                    else if (input.TextLength > 0 && !input.ReadOnly && !input.Focused)
+                        Glyph(g, "save", Width - 25, Height / 2 - 8, app.Accent);
+                }
+
+                protected override void Dispose(bool disposing)
+                {
+                    if (disposing) { timer.Dispose(); small.Dispose(); large.Dispose(); }
+                    base.Dispose(disposing);
+                }
+            }
+
+            private void SetModeHint()
+            {
+                motion.Stop(); invalid = false;
+                message.Left = 18;
+                message.ForeColor = app.Muted;
+                message.Text = editing == null ? "Both fields are required. Demo entries reset at sign-out." : "Editing " + editing + "   /   The code stays fixed.";
+                message.BackColor = app.Surface;
+                savedCode = null;
+                grid.Invalidate();
+            }
+
+            private void Animate()
+            {
+                long ms = clock.ElapsedMilliseconds;
+                float t = Math.Min(1f, ms / 210f);
+                float fade = Math.Min(1f, (2650 - ms) / 280f);
+                if (ms >= 2650) { SetModeHint(); return; }
+                message.Left = 18 + (int)(24 * (1 - t) * (1 - t));
+                message.ForeColor = Mix(app.Surface, app.Accent, Math.Min(t, fade));
+                if (savedCode != null)
+                {
+                    grid.Invalidate();
+                    if (ms > 1250) savedCode = null;
+                }
+            }
+
+            private void ErrorAt(TextBox input, string text)
+            {
+                var field = (EntryField)input.Parent;
+                field.Error = true;
+                field.Invalidate();
+                Notify(text, true);
+                input.Focus(); input.SelectAll();
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) motion.Dispose();
+                base.Dispose(disposing);
             }
 
             private static void Glyph(Graphics g, string icon, int x, int y, Color color)
@@ -1011,6 +1230,13 @@ namespace ISmartDemo
                     pen.StartCap = pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
                     switch (icon)
                     {
+                        case "filter":
+                            for (int n = 0; n < 3; n++) g.DrawLine(pen, 1 + 2*n, 4 + n*4, 15 - 2*n, 4 + n*4);
+                            break;
+                        case "prev": case "next":
+                            int end = icon == "prev" ? 11 : 5;
+                            g.DrawLines(pen, new[] { new Point(end, 2), new Point(16 - end, 8), new Point(end, 14) });
+                            break;
                         case "save":
                             g.DrawLines(pen, new[] { new Point(1,8), new Point(6,13), new Point(15,3) }); break;
                         case "cancel":
@@ -1048,8 +1274,9 @@ namespace ISmartDemo
                 internal UnitButton(Desk owner, Panel parent, string label, string symbol, bool filled, Action action)
                 {
                     app = owner; icon = symbol; primary = filled;
+                    SetStyle(ControlStyles.SupportsTransparentBackColor, true);
                     DoubleBuffered = true; FlatStyle = FlatStyle.Flat; FlatAppearance.BorderSize = 0;
-                    BackColor = parent.BackColor; Font = Face(13, true); Cursor = Cursors.Hand;
+                    BackColor = parent is Banner ? Color.Transparent : parent.BackColor; Font = Face(13, true); Cursor = Cursors.Hand;
                     Text = label; Click += delegate { action(); };
                     MouseEnter += delegate { hover = true; pulse.Start(); };
                     MouseLeave += delegate { hover = false; pulse.Start(); };
@@ -1066,7 +1293,7 @@ namespace ISmartDemo
                 {
                     if (Width < 20 || Height < 20) return;
                     var g = e.Graphics;
-                    g.Clear(BackColor);
+                    if (!(Parent is Banner)) g.Clear(BackColor);
                     g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                     Color start = primary ? Jade : app.Surface, end = primary ? Color.FromArgb(0, 77, 74) : app.Hover;
                     int n = Enabled ? level : 0;
@@ -1096,7 +1323,8 @@ namespace ISmartDemo
             private void PaintAction(object sender, DataGridViewCellPaintingEventArgs e)
             {
                 if (e.RowIndex < 0 || e.ColumnIndex < 2) return;
-                e.PaintBackground(e.ClipBounds, true);
+                if (e.RowIndex != hoverRow && !grid.Rows[e.RowIndex].Selected &&
+                    (savedCode == null || savedCode != Convert.ToString(grid.Rows[e.RowIndex].Cells[0].Value))) e.PaintBackground(e.ClipBounds, true);
                 var r = Rectangle.Inflate(e.CellBounds, -5, -4);
                 bool edit = e.ColumnIndex == 2;
                 Color ink = edit ? app.Accent : warning;
@@ -1114,8 +1342,18 @@ namespace ISmartDemo
 
             private void Notify(string text, bool error)
             {
+                motion.Stop();
+                if (error) savedCode = null;
+                invalid = error;
+                message.Left = 18;
                 message.ForeColor = error ? warning : app.Accent;
-                message.Text = text;
+                message.Text = error ? text : "✓  " + text;
+                if (!error)
+                {
+                    clock.Restart();
+                    if (SystemInformation.IsMenuAnimationEnabled) { motion.Interval = 16; Animate(); motion.Start(); }
+                    else { savedCode = null; }
+                }
             }
 
             private void SetMode()
@@ -1124,35 +1362,175 @@ namespace ISmartDemo
                 submit.Text = editing == null ? "Save" : "Update";
                 code.ReadOnly = editing != null;
                 code.ForeColor = editing == null ? app.Ink : app.Muted;
-                message.ForeColor = app.Muted;
-                message.Text = editing == null ? "Both fields are required. Demo entries reset at sign-out." : "The UOM code stays fixed while editing.";
+                SetModeHint();
             }
 
             private void Fill()
             {
-                var sort = grid.SortedColumn;
-                bool descending = grid.SortOrder == SortOrder.Descending;
                 string term = search.Text.Trim();
+                var filtered = app.units.Where(p =>
+                    (scope != 2 && p.Key.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0) ||
+                    (scope != 1 && p.Value.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0));
+                Func<KeyValuePair<string,string>,string> key = p => sortedBy == 0 ? p.Key : p.Value;
+                matches.Clear();
+                matches.AddRange(reverse ? filtered.OrderByDescending(key, StringComparer.OrdinalIgnoreCase) :
+                    filtered.OrderBy(key, StringComparer.OrdinalIgnoreCase));
+                pageIndex = Math.Min(pageIndex, maxPage);
+                RenderPage();
+            }
+
+            private void RenderPage()
+            {
+                hoverRow = hoverCol = -1;
+                grid.Cursor = Cursors.Default;
                 grid.Rows.Clear();
-                foreach (var pair in app.units)
-                    if ((pair.Key + " " + pair.Value).IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0)
-                        grid.Rows.Add(pair.Key, pair.Value);
-                if (sort != null && sort.Index < 2)
-                    grid.Sort(sort, descending ? System.ComponentModel.ListSortDirection.Descending : System.ComponentModel.ListSortDirection.Ascending);
-                total.Text = "Units   /   " + grid.RowCount + " of " + app.units.Count;
-                foot.Text = grid.RowCount == 0 ? (app.units.Count == 0 ? "Add a unit above to start." : "No matching units. Select Show all to clear the filter.") :
-                    "Ctrl+F   Search code or name      ·      Ctrl+S   Save      ·      Esc   Cancel      ·      F1   Show all";
-                export.Enabled = grid.RowCount != 0;
+                foreach (var pair in matches.Skip(pageIndex * PageSize).Take(PageSize))
+                    grid.Rows.Add(pair.Key, pair.Value);
+                grid.ClearSelection();
+                for (int i = 0; i < 2; i++) grid.Columns[i].HeaderCell.SortGlyphDirection =
+                    i == sortedBy ? (reverse ? SortOrder.Descending : SortOrder.Ascending) : SortOrder.None;
+                total.Text = "Units   /   " + matches.Count + " of " + app.units.Count;
+                bool many = maxPage > 0;
+                previous.Visible = next.Visible = pageNumber.Visible = many;
+                previous.Enabled = pageIndex > 0; next.Enabled = pageIndex < maxPage;
+                pageNumber.Text = (pageIndex + 1) + " / " + (maxPage + 1);
+                foot.Text = matches.Count == 0 ? (app.units.Count == 0 ? "Add a unit above to start." : "No matching units. Select Show all to clear the filter.") :
+                    "Ctrl+F   Search      ·      Ctrl+S   Save      ·      Esc   Cancel      ·      F1   Show all";
+                export.Enabled = matches.Count > 0;
+                ArrangeUnits();
+            }
+
+            private void ChangePage(int step)
+            {
+                pageIndex = Math.Max(0, Math.Min(maxPage, pageIndex + step));
+                RenderPage();
+            }
+
+            private void PaintRow(object sender, DataGridViewRowPrePaintEventArgs e)
+            {
+                if (e.RowIndex < 0 || e.RowIndex >= grid.Rows.Count) return;
+                var row = grid.Rows[e.RowIndex];
+                bool saved = savedCode != null && savedCode == Convert.ToString(row.Cells[0].Value);
+                bool current = e.RowIndex == hoverRow || row.Selected;
+                if (!current && !saved) return;
+                Color color = current ? app.Hover : e.RowIndex % 2 == 0 ? app.Surface : app.Paper;
+                if (saved) color = Mix(color, app.Accent, .28f * Math.Max(0, 1 - clock.ElapsedMilliseconds / 1250f));
+                e.PaintParts &= ~(DataGridViewPaintParts.Background | DataGridViewPaintParts.SelectionBackground);
+                using (var bg = new SolidBrush(color)) e.Graphics.FillRectangle(bg, e.RowBounds);
+                using (var line = new SolidBrush(app.Accent)) e.Graphics.FillRectangle(line, e.RowBounds.Left, e.RowBounds.Top, 3, e.RowBounds.Height);
+            }
+
+            private void OpenExport()
+            {
+                var menu = new ContextMenuStrip();
+                menu.Items.Add("Excel workbook (.xml)", null, delegate { ExportExcel(); });
+                menu.Items.Add("CSV (.csv)", null, delegate { ExportRows(); });
+                menu.Items.Add("Print / Save as PDF", null, delegate { PrintRows(); });
+                menu.Closed += delegate { if (IsHandleCreated && !Disposing) BeginInvoke((Action)menu.Dispose); };
+                menu.Show(export, new Point(0, export.Height));
+            }
+
+            private void ExportExcel()
+            {
+                using (var save = new SaveFileDialog { Filter = "Excel 2003 XML spreadsheet (*.xml)|*.xml",
+                    DefaultExt = "xml", FileName = "ISmart-UOM.xml", OverwritePrompt = true })
+                {
+                    if (save.ShowDialog(app) != DialogResult.OK) return;
+                    try
+                    {
+                        const string ns = "urn:schemas-microsoft-com:office:spreadsheet";
+                        using (var writer = System.Xml.XmlWriter.Create(save.FileName))
+                        {
+                            writer.WriteProcessingInstruction("mso-application", "progid=\"Excel.Sheet\"");
+                            writer.WriteStartElement("ss", "Workbook", ns);
+                            writer.WriteStartElement("ss", "Worksheet", ns);
+                            writer.WriteAttributeString("ss", "Name", ns, "Units");
+                            writer.WriteStartElement("ss", "Table", ns);
+                            foreach (string width in new[] { "140", "340" })
+                            {
+                                writer.WriteStartElement("ss", "Column", ns);
+                                writer.WriteAttributeString("ss", "Width", ns, width);
+                                writer.WriteEndElement();
+                            }
+                            var header = new KeyValuePair<string,string>("UOM Code", "UOM Name");
+                            foreach (var pair in new[] { header }.Concat(matches))
+                            {
+                                writer.WriteStartElement("ss", "Row", ns);
+                                foreach (string text in new[] { pair.Key, pair.Value })
+                                {
+                                    writer.WriteStartElement("ss", "Cell", ns);
+                                    writer.WriteStartElement("ss", "Data", ns);
+                                    writer.WriteAttributeString("ss", "Type", ns, "String");
+                                    writer.WriteString(text);
+                                    writer.WriteEndElement(); writer.WriteEndElement();
+                                }
+                                writer.WriteEndElement();
+                            }
+                            writer.WriteEndElement(); writer.WriteEndElement(); writer.WriteEndElement();
+                        }
+                        Notify("Exported " + matches.Count + " units to " + Path.GetFileName(save.FileName), false);
+                    }
+                    catch (Exception ex) { Notify(ex.Message, true); }
+                }
+            }
+
+            private void PrintRows()
+            {
+                try
+                {
+                    using (var doc = new System.Drawing.Printing.PrintDocument())
+                    using (var dialog = new PrintDialog { Document = doc, UseEXDialog = true })
+                    using (var header = new Font("Segoe UI", 14, FontStyle.Bold))
+                    using (var font = new Font("Segoe UI", 10))
+                    {
+                        int index = 0;
+                        doc.DocumentName = "ISmart UOM";
+                        doc.PrintPage += delegate(object sender, System.Drawing.Printing.PrintPageEventArgs e)
+                        {
+                            var area = e.MarginBounds;
+                            if (area.Height < 180 || area.Width < 250) throw new InvalidOperationException("Choose a larger paper size.");
+                            int x = area.X, y = area.Y, first = area.Width / 3;
+                            var g = e.Graphics;
+                            g.DrawString("ISmart   /   UOM Master    ·    Demo", header, Brushes.Black, x, y);
+                            y += 40;
+                            g.DrawString("UOM code", font, Brushes.Black, x, y);
+                            g.DrawString("UOM name", font, Brushes.Black, x + first, y);
+                            y += 25;
+                            int start = index;
+                            while (index < matches.Count)
+                            {
+                                var row = matches[index];
+                                float needed = Math.Max(g.MeasureString(row.Key, font, first - 8).Height,
+                                    g.MeasureString(row.Value, font, area.Width - first).Height);
+                                int h = (int)Math.Ceiling(needed) + 12;
+                                if (y + h > area.Bottom)
+                                {
+                                    if (start == index) throw new InvalidOperationException("Choose a larger paper size.");
+                                    break;
+                                }
+                                g.DrawLine(Pens.LightGray, x, y, area.Right, y);
+                                g.DrawString(row.Key, font, Brushes.Black, new RectangleF(x, y + 4, first - 8, h - 4));
+                                g.DrawString(row.Value, font, Brushes.Black, new RectangleF(x + first, y + 4, area.Width - first, h - 4));
+                                y += h; index++;
+                            }
+                            e.HasMorePages = index < matches.Count;
+                        };
+                        if (dialog.ShowDialog(app) == DialogResult.OK) doc.Print();
+                    }
+                }
+                catch (Exception ex) { Notify(ex.Message, true); }
             }
 
             private void ResetEditor()
             {
-                editing = null; code.Clear(); name.Clear(); SetMode(); code.Focus();
+                editing = null; code.Clear(); name.Clear();
+                ((EntryField)codeBox).Error = ((EntryField)nameBox).Error = false;
+                codeBox.Invalidate(); nameBox.Invalidate(); SetMode(); code.Focus();
             }
 
             private void ShowAll()
             {
-                search.Clear(); Fill(); grid.Focus();
+                pageIndex = 0; search.Clear(); Fill(); grid.Focus();
             }
 
             private bool CanDiscard()
@@ -1173,21 +1551,22 @@ namespace ISmartDemo
             private void SaveUnit()
             {
                 string key = code.Text.Trim().ToUpperInvariant(), value = name.Text.Trim();
-                if (key == "") { Notify("Enter a UOM code.", true); code.Focus(); return; }
-                if (value == "") { Notify("Enter a UOM name.", true); name.Focus(); return; }
+                if (key == "") { ErrorAt(code, "Enter a UOM code."); return; }
+                if (value == "") { ErrorAt(name, "Enter a UOM name."); return; }
                 if (editing == null && app.units.ContainsKey(key))
                 {
-                    Notify("That code already exists. Select Edit to change its name.", true);
-                    code.Focus(); code.SelectAll(); return;
+                    ErrorAt(code, "That code already exists. Select Edit to change its name."); return;
                 }
                 if (app.units.Any(p => !String.Equals(p.Key, editing, StringComparison.OrdinalIgnoreCase) &&
                     String.Equals(p.Value, value, StringComparison.OrdinalIgnoreCase)))
                 {
-                    Notify("That UOM name is already in use.", true); name.Focus(); name.SelectAll(); return;
+                    ErrorAt(name, "That UOM name is already in use."); return;
                 }
                 bool update = editing != null;
                 app.units[key] = value;
                 search.Clear(); Fill(); ResetEditor();
+                pageIndex = Math.Max(0, matches.FindIndex(p => p.Key == key)) / PageSize;
+                RenderPage(); savedCode = key;
                 foreach (DataGridViewRow row in grid.Rows)
                     if (Convert.ToString(row.Cells[0].Value) == key) { grid.CurrentCell = row.Cells[0]; break; }
                 Notify(key + (update ? " updated for this session." : " added for this session."), false);
@@ -1217,10 +1596,9 @@ namespace ISmartDemo
                     try
                     {
                         var lines = new List<string> { "UOM Code,UOM Name" };
-                        foreach (DataGridViewRow row in grid.Rows)
-                            lines.Add(Csv(Convert.ToString(row.Cells[0].Value)) + "," + Csv(Convert.ToString(row.Cells[1].Value)));
+                        foreach (var pair in matches) lines.Add(Csv(pair.Key) + "," + Csv(pair.Value));
                         File.WriteAllLines(dialog.FileName, lines.ToArray(), new System.Text.UTF8Encoding(true));
-                        Notify("Exported " + grid.RowCount + " units to " + Path.GetFileName(dialog.FileName), false);
+                        Notify("Exported " + matches.Count + " units to " + Path.GetFileName(dialog.FileName), false);
                     }
                     catch (IOException ex) { Notify(ex.Message, true); }
                     catch (UnauthorizedAccessException ex) { Notify(ex.Message, true); }
