@@ -149,6 +149,7 @@ namespace SWOT_MFG
         }
 
         private readonly Form window;
+        private readonly ToolStripButton gridTools = new ToolStripButton("Grid tools");
         private readonly SplitterPanel surface;
         private readonly List<Page> pages = new List<Page>();
         private readonly List<Command> commands = new List<Command>();
@@ -166,11 +167,19 @@ namespace SWOT_MFG
             BackColor = WorkspaceStyle.Paper;
             Font = WorkspaceStyle.Face(10, true);
             Padding = new Padding(5, 3, 5, 3);
+            var menu = new ToolStripButton("☰  Menu");
+            menu.ForeColor = WorkspaceStyle.Ink;
+            menu.ToolTipText = "Navigation sidebar (Ctrl+Shift+M)";
+            menu.Click += delegate { ModuleDrawer.Toggle(window); };
+            Items.Add(menu);
             var find = new ToolStripButton("Search screens   Ctrl+K");
             find.ForeColor = WorkspaceStyle.Accent;
             find.Overflow = ToolStripItemOverflow.Never;
             find.Click += delegate { ScreenFinder.Open(window, ""); };
             Items.Add(find);
+            gridTools.ToolTipText = "Filter, sort and export visible grid data (Ctrl+Shift+G)";
+            gridTools.Click += delegate { GridExplorer.Choose(window, surface, gridTools); };
+            Items.Add(gridTools);
             var close = new ToolStripButton("Close tab");
             close.Alignment = ToolStripItemAlignment.Right;
             close.Overflow = ToolStripItemOverflow.Never;
@@ -224,6 +233,8 @@ namespace SWOT_MFG
             }
         }
 
+        internal void FocusModule() { ActivateWindow(); }
+
         private bool ActivateWindow()
         {
             if (IsDisposed || window.IsDisposed || !window.Visible || !window.Enabled) return false;
@@ -252,11 +263,18 @@ namespace SWOT_MFG
                 pages.Add(page);
                 page.Tab.Click += delegate { SwitchTo(page); };
                 form.TextChanged += Rename;
+                form.Shown += ThemeScreen;
+                if (form.Visible) ErpTheme.Apply(form);
                 form.Disposed += Removed;
                 Items.Add(page.Tab);
                 Rename(form, EventArgs.Empty);
             }
             Highlight(page);
+        }
+
+        private static void ThemeScreen(object sender, EventArgs e)
+        {
+            ErpTheme.Apply((Form)sender);
         }
 
         private void Rename(object sender, EventArgs e)
@@ -299,6 +317,7 @@ namespace SWOT_MFG
             }
             form.Hide();
             surface.Controls.Remove(form);
+            form.Shown -= ThemeScreen;
             form.TextChanged -= Rename;
             form.Disposed -= Removed;
             Removed(form, EventArgs.Empty);
@@ -351,6 +370,16 @@ namespace SWOT_MFG
         {
             if (message.Msg != 0x100 || Form.ActiveForm != window || !window.Enabled || !window.Visible) return false;
             Keys key = (Keys)message.WParam.ToInt32() | Control.ModifierKeys;
+            if (key == (Keys.Control | Keys.Shift | Keys.M))
+            {
+                ModuleDrawer.Toggle(window);
+                return true;
+            }
+            if (key == (Keys.Control | Keys.Shift | Keys.G))
+            {
+                GridExplorer.Choose(window, surface, gridTools);
+                return true;
+            }
             if (key == (Keys.Control | Keys.K) || key == (Keys.Control | Keys.Shift | Keys.F))
             {
                 ScreenFinder.Open(window, "");
@@ -371,6 +400,7 @@ namespace SWOT_MFG
                 surface.ControlAdded -= Added;
                 foreach (var page in pages.ToArray())
                 {
+                    page.Screen.Shown -= ThemeScreen;
                     page.Screen.TextChanged -= Rename;
                     page.Screen.Disposed -= Removed;
                     if (page.Screen.Parent == null && !page.Screen.IsDisposed) page.Screen.Dispose();
