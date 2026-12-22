@@ -27,6 +27,8 @@ namespace ISmartDemo
         private void ResetScreens()
         {
             snapshots.Clear();
+            closedTabs.Clear();
+            unitHistory.Clear();
             units.Clear();
             units.Add("KG", "Kilogram"); units.Add("NOS", "Numbers"); units.Add("MTR", "Metre");
             if (sourceRoot != null) return;
@@ -60,6 +62,65 @@ namespace ISmartDemo
 
         private ScreenBrowser browser;
         private readonly HashSet<int> favorites = new HashSet<int>();
+        private readonly List<int> closedTabs = new List<int>();
+        private readonly Stack<KeyValuePair<string,string>> unitHistory = new Stack<KeyValuePair<string,string>>();
+
+        private static string SearchText(string[] info)
+        {
+            string title = info[2].ToUpperInvariant();
+            string text = String.Join(" ", info);
+            if (title == "UOM") text += " unit of measure measurement units";
+            if (title.Contains("GRN")) text += " goods receipt note goods received note";
+            if (title.Contains("PURCHASE ORDER")) text += " PO";
+            if (title.Contains("IN / OUT") || title.Contains("IN OUT")) text += " attendance punches inout";
+            if (title.Contains("BILL OF MATERIAL")) text += " BOM";
+            if (title.Contains("INVOICE")) text += " billing";
+            return text;
+        }
+
+        private static int RememberClosed(List<int> history, int page)
+        {
+            history.Remove(page);
+            history.Insert(0, page);
+            if (history.Count <= 10) return -1;
+            int oldest = history[10];
+            history.RemoveAt(10);
+            return oldest;
+        }
+
+        private static void RestoreUnit(IDictionary<string,string> target, KeyValuePair<string,string> change)
+        {
+            if (change.Value == null) target.Remove(change.Key);
+            else target[change.Key] = change.Value;
+        }
+
+        internal static void TestWorkspace()
+        {
+            if (Index.Any(row => row.Length < 5)) throw new Exception("Incomplete catalog entry");
+            string[] unit = Index.Single(row => row[4] == "5");
+            if (!SearchText(unit).Contains("unit of measure")) throw new Exception("UOM alias");
+            var history = new List<int>();
+            for (int i = 1; i <= 10; i++) RememberClosed(history, i);
+            if (RememberClosed(history, 11) != 1 || history.Count != 10 || history[0] != 11)
+                throw new Exception("Tab history limit");
+            RememberClosed(history, 5);
+            if (history.Count != 10 || history[0] != 5) throw new Exception("Duplicate closed tab");
+            var sample = new Dictionary<string,string>();
+            RestoreUnit(sample, new KeyValuePair<string,string>("KG", "Kilogram"));
+            if (sample["KG"] != "Kilogram") throw new Exception("Undo deletion");
+            sample["KG"] = "Test";
+            RestoreUnit(sample, new KeyValuePair<string,string>("KG", "Kilogram"));
+            if (sample["KG"] != "Kilogram") throw new Exception("Undo edit");
+            RestoreUnit(sample, new KeyValuePair<string,string>("KG", null));
+            if (sample.ContainsKey("KG")) throw new Exception("Undo addition");
+        }
+
+        private void BrowseTabs()
+        {
+            Browse(null);
+            browser.Restore("", 7);
+        }
+
         private readonly List<int> recentScreens = new List<int>();
 
         private void Browse(string module)
@@ -91,11 +152,12 @@ namespace ISmartDemo
             private readonly List<Button> sections = new List<Button>();
             private readonly List<int> entries = new List<int>();
             private readonly List<int> results = new List<int>();
+            private readonly Dictionary<int, string> searchIndex = new Dictionary<int, string>();
             private readonly Dictionary<int, string> alternatives = new Dictionary<int, string>();
             private readonly HashSet<int> available = new HashSet<int>();
             private readonly CardCanvas cards;
             private readonly Label heading, count, prompt;
-            private readonly string[] categories = { "All", "Masters", "Transactions", "Reports", "Favorites", "Recent", "Samples" };
+            private readonly string[] categories = { "All", "Masters", "Transactions", "Reports", "Favorites", "Recent", "Samples", "Open", "Closed" };
             private static readonly string[] sampleModules = { "Dashboard", "Marketing", "Purchase", "Production", "Payroll" };
             private int group;
             private bool arranging;
@@ -109,7 +171,7 @@ namespace ISmartDemo
             }
             private string Keywords(int id)
             {
-                return id < FirstScreen ? Area(id) + " " + PageName(id) + " sample register" : String.Join(" ", ScreenInfo(id));
+                return id < FirstScreen ? Area(id) + " " + PageName(id) + " sample register" : SearchText(ScreenInfo(id));
             }
 
             internal ScreenBrowser(Desk owner, string module)
@@ -124,7 +186,7 @@ namespace ISmartDemo
                 count = Caption(this, "", 0, 0, 240, 26, 13, app.Muted, true);
                 query = Put(this, new TextBox { BorderStyle = BorderStyle.None, Font = Face(16),
                     BackColor = app.Surface, ForeColor = app.Ink, AccessibleName = "Search screens by name or form" }, 0, 0, 180, 26);
-                prompt = Caption(this, module == null ? "Search all modules…" : "Search " + module + "…", 0, 0, 100, 22, 14, app.Muted);
+                prompt = Caption(this, module == null ? "Search screens, modules or forms…" : "Search " + module + "…", 0, 0, 100, 22, 14, app.Muted);
                 prompt.BackColor = app.Surface;
                 prompt.Cursor = Cursors.IBeam;
                 prompt.Click += delegate { query.Focus(); };
@@ -143,7 +205,7 @@ namespace ISmartDemo
                     int target = i;
                     var b = owner.ActionButton(this, categories[i], 0, 0, 80, 36,
                         delegate { group = target; RefreshResults(); query.Focus(); });
-                    b.Font = Face(13, true);
+                    b.Font = Face(12, true);
                     sections.Add(b);
                 }
                 cards = new CardCanvas(this);
@@ -161,6 +223,7 @@ namespace ISmartDemo
                         alternatives[id] = label.StartsWith(PageName(id), StringComparison.OrdinalIgnoreCase) ?
                             label : PageName(id) + " · " + label;
                     }
+                foreach (int id in entries) searchIndex[id] = Keywords(id) + " " + NameOf(id);
                 CheckLayouts();
                 query.TextChanged += delegate { RefreshResults(); };
                 query.GotFocus += delegate { Invalidate(); };
@@ -189,7 +252,7 @@ namespace ISmartDemo
             {
                 available.Clear();
                 foreach (int id in entries)
-                    if (id < FirstScreen || ScreenInfo(id)[4] != "0" ||
+                    if (app.tabs.Contains(id) || id < FirstScreen || ScreenInfo(id)[4] != "0" ||
                         (app.sourceRoot != null && File.Exists(Path.Combine(app.sourceRoot, ScreenInfo(id)[3]))))
                         available.Add(id);
             }
@@ -217,7 +280,7 @@ namespace ISmartDemo
                 prompt.SetBounds(query.Left + 3, query.Top, Math.Max(20, query.Width - 4), 22);
                 clear.SetBounds(left + searchWidth - 36, 29, 29, 32);
                 back.SetBounds(w - 52, 28, 34, 34);
-                int[] weights = { 55, 86, 123, 85, 93, 80, 85 };
+                int[] weights = { 48, 78, 113, 76, 86, 69, 79, 63, 72 };
                 int total = weights.Sum();
                 int x = 0;
                 for (int i = 0; i < sections.Count; i++)
@@ -237,15 +300,21 @@ namespace ISmartDemo
             private void RefreshResults()
             {
                 var terms = query.Text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                string phrase = query.Text.Trim();
                 var filtered = entries.Where(id => terms.All(word =>
-                    Keywords(id).IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0));
+                    searchIndex[id].IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0));
                 if (group == 4) filtered = filtered.Where(id => app.favorites.Contains(id));
                 else if (group == 5) filtered = filtered.Where(id => app.recentScreens.Contains(id));
+                else if (group == 7) filtered = filtered.Where(id => app.tabs.Contains(id));
+                else if (group == 8) filtered = filtered.Where(id => app.closedTabs.Contains(id));
                 else if (group != 0) filtered = filtered.Where(id => Kind(id) == categories[group]);
                 results.Clear();
                 if (group == 5) results.AddRange(filtered.OrderBy(id => app.recentScreens.IndexOf(id)));
-                else results.AddRange(filtered.OrderByDescending(id => terms.Length > 0 &&
-                    NameOf(id).StartsWith(query.Text.Trim(), StringComparison.OrdinalIgnoreCase))
+                else if (group == 7) results.AddRange(filtered.OrderBy(id => app.tabs.IndexOf(id)));
+                else if (group == 8) results.AddRange(filtered.OrderBy(id => app.closedTabs.IndexOf(id)));
+                else results.AddRange(filtered.OrderByDescending(id => String.Equals(NameOf(id), phrase, StringComparison.OrdinalIgnoreCase))
+                    .ThenByDescending(id => terms.Length > 0 &&
+                    NameOf(id).StartsWith(phrase, StringComparison.OrdinalIgnoreCase))
                     .ThenByDescending(id => app.favorites.Contains(id))
                     .ThenByDescending(id => available.Contains(id))
                     .ThenBy(id => id < FirstScreen ? 2 : ScreenInfo(id)[4] != "0" ? 0 : 1).ThenBy(id => NameOf(id)));
@@ -259,7 +328,9 @@ namespace ISmartDemo
                     b.FlatAppearance.MouseOverBackColor = i == group ? Color.FromArgb(0, 88, 78) : app.Hover;
                 }
                 int missing = results.Count(id => !available.Contains(id));
-                count.Text = results.Count + (results.Count == 1 ? " screen" : " screens") +
+                count.Text = group == 7 ? results.Count + " open   ·   Select a tab to switch" :
+                    group == 8 ? results.Count + " closed   ·   Ctrl+Shift+T reopens the latest tab" :
+                    results.Count + (results.Count == 1 ? " screen" : " screens") +
                     (missing > 0 ? "    ·    " + missing + " need ERP source" : "    ·    Select a star to pin a screen");
                 cards.MeasureCards(true);
                 Invalidate();
@@ -425,7 +496,7 @@ namespace ISmartDemo
 
                 internal void PinSelected()
                 {
-                    if (selection >= host.results.Count) return;
+                    if (selection < 0 || selection >= host.results.Count) return;
                     int id = host.results[selection];
                     if (!host.app.favorites.Add(id)) host.app.favorites.Remove(id);
                     host.RefreshResults();
@@ -433,9 +504,9 @@ namespace ISmartDemo
 
                 internal void OpenSelected()
                 {
-                    if (selection >= host.results.Count) return;
+                    if (selection < 0 || selection >= host.results.Count) return;
                     int id = host.results[selection];
-                    if (!host.available.Contains(id)) { host.Locate(); return; }
+                    if (!host.app.tabs.Contains(id) && !host.available.Contains(id)) { host.Locate(); return; }
                     host.app.OpenPage(id);
                 }
 
@@ -459,7 +530,9 @@ namespace ISmartDemo
                     g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                     if (host.results.Count == 0)
                     {
-                        string message = host.group == 4 ? "Star a screen to add it to Favorites." :
+                        string message = host.query.TextLength > 0 ? "No matches. Clear the search or choose All." :
+                            host.group == 8 ? "Your last 10 closed tabs will appear here until sign-out." :
+                            host.group == 4 ? "Star a screen to add it to Favorites." :
                             host.group == 5 ? "Screens you open will appear here." : "No matching screens. Try All or clear your search.";
                         TextRenderer.DrawText(g, message, nameFont, ClientRectangle, host.app.Muted,
                             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
@@ -510,6 +583,7 @@ namespace ISmartDemo
                     }
                     var flags = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
                     string kind = host.Module == null ? host.Area(id) + "  /  " + type : type;
+                    if (app.tabs.Contains(id)) kind = (id == app.active ? "Current" : "Open") + "  ·  " + kind;
                     TextRenderer.DrawText(g, kind, metaFont, new Rectangle(x + 41, y, r.Width - 105, 32), color, flags);
                     TextRenderer.DrawText(g, favorite ? "★" : "☆", starFont, new Rectangle(r.Right - 38, y - 3, 34, 34),
                         favorite ? Color.FromArgb(224, 152, 19) : app.Muted, flags);
@@ -649,9 +723,9 @@ namespace ISmartDemo
             }
         }
 
-        private void RememberFields()
+        private void RememberFields(int onlyPage = -1)
         {
-            foreach (var view in views.Where(v => v.Key >= FirstScreen))
+            foreach (var view in views.Where(v => v.Key >= FirstScreen && (onlyPage < 0 || v.Key == onlyPage)))
             {
                 var master = view.Value.Controls.OfType<UnitMaster>().FirstOrDefault();
                 if (master != null) { snapshots[view.Key] = master.Draft(); continue; }
@@ -814,6 +888,8 @@ namespace ISmartDemo
                 editor = new Sheet(app);
                 register = new Sheet(app);
                 Controls.AddRange(new Control[] { editor, register });
+                undo = new UnitButton(app, editor, "Undo", "clear", false, UndoUnit);
+                undo.AccessibleName = "Undo last unit change (Ctrl+Shift+Z)";
                 caption = Caption(editor, "Add unit", 18, 8, 140, 26, 16, app.Ink, true);
                 code = new TextBox { Name = "TxtUOMCode", MaxLength = 50, CharacterCasing = CharacterCasing.Upper, AccessibleName = "UOM code" };
                 name = new TextBox { Name = "TxtUOMName", MaxLength = 150, AccessibleName = "UOM name" };
@@ -821,7 +897,7 @@ namespace ISmartDemo
                 codeBox = new EntryField(this, editor, code, false);
                 nameBox = new EntryField(this, editor, name, false);
                 submit = new UnitButton(app, editor, "Save", "save", true, SaveUnit);
-                cancel = new UnitButton(app, editor, "Cancel", "cancel", false, delegate { ResetEditor(); Notify("Ready to add a unit.", false); });
+                cancel = new UnitButton(app, editor, "Cancel", "cancel", false, delegate { if (CanDiscard()) { ResetEditor(); Notify("Ready to add a unit.", false); } });
                 message = Caption(editor, "", 18, 106, 460, 22, 13, app.Muted);
                 total = Caption(register, "", 18, 12, 175, 36, 16, app.Ink, true);
                 searchBox = new EntryField(this, register, search, true);
@@ -991,6 +1067,7 @@ namespace ISmartDemo
                 codeBox.SetBounds(16, 36, codeWidth, 55);
                 nameBox.SetBounds(codeBox.Right + 8, 36, buttonX - codeBox.Right - 20, 55);
                 submit.SetBounds(buttonX, 41, 101, 44); cancel.SetBounds(buttonX + 109, 41, 101, 44);
+                undo.SetBounds(w - 109, 5, 91, 29);
                 message.SetBounds(18, 94, w - 70, 23);
                 register.SetBounds(0, editor.Bottom + 11, w, Height - editor.Bottom - 11);
                 clear.SetBounds(w - 125, 12, 110, 38);
@@ -1008,7 +1085,7 @@ namespace ISmartDemo
             }
 
             private readonly Banner banner;
-            private readonly UnitButton previous, next;
+            private readonly UnitButton previous, next, undo;
             private readonly Label pageNumber;
             private readonly Timer motion = new Timer { Interval = 16 };
             private readonly System.Diagnostics.Stopwatch clock = new System.Diagnostics.Stopwatch();
@@ -1236,6 +1313,20 @@ namespace ISmartDemo
                     pen.StartCap = pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
                     switch (icon)
                     {
+                        case "tabs":
+                            g.DrawRectangle(pen, 1, 5, 11, 9);
+                            g.DrawLines(pen, new[] { new Point(4,2), new Point(15,2), new Point(15,11) }); break;
+                        case "sun":
+                            g.DrawEllipse(pen, 4,4,8,8);
+                            for (int ray = 0; ray < 8; ray++) {
+                                double angle = ray * Math.PI / 4;
+                                float dx = (float)Math.Cos(angle), dy = (float)Math.Sin(angle);
+                                g.DrawLine(pen, 8 + 6*dx, 8 + 6*dy, 8 + 8*dx, 8 + 8*dy);
+                            }
+                            break;
+                        case "moon":
+                            g.DrawArc(pen, 1,1,14,14,18,234);
+                            g.DrawBezier(pen, 6,1, 3,8, 10,13, 15,10); break;
                         case "filter":
                             for (int n = 0; n < 3; n++) g.DrawLine(pen, 1 + 2*n, 4 + n*4, 15 - 2*n, 4 + n*4);
                             break;
@@ -1269,7 +1360,7 @@ namespace ISmartDemo
                 g.Restore(state);
             }
 
-            private sealed class UnitButton : Button
+            internal sealed class UnitButton : Button
             {
                 private readonly Desk app;
                 private readonly string icon;
@@ -1277,15 +1368,15 @@ namespace ISmartDemo
                 private readonly Timer pulse = new Timer { Interval = 16 };
                 private int level;
                 private bool hover;
-                internal UnitButton(Desk owner, Panel parent, string label, string symbol, bool filled, Action action)
+                internal UnitButton(Desk owner, Control parent, string label, string symbol, bool filled, Action action)
                 {
                     app = owner; icon = symbol; primary = filled;
                     SetStyle(ControlStyles.SupportsTransparentBackColor, true);
                     DoubleBuffered = true; FlatStyle = FlatStyle.Flat; FlatAppearance.BorderSize = 0;
                     BackColor = parent is Banner ? Color.Transparent : parent.BackColor; Font = Face(13, true); Cursor = Cursors.Hand;
                     Text = label; Click += delegate { action(); };
-                    MouseEnter += delegate { hover = true; pulse.Start(); };
-                    MouseLeave += delegate { hover = false; pulse.Start(); };
+                    MouseEnter += delegate { hover = true; if (SystemInformation.IsMenuAnimationEnabled) pulse.Start(); else { level = 7; Invalidate(); } };
+                    MouseLeave += delegate { hover = false; if (SystemInformation.IsMenuAnimationEnabled) pulse.Start(); else { level = 0; Invalidate(); } };
                     pulse.Tick += delegate
                     {
                         level = Math.Min(7, Math.Max(0, level + (hover ? 1 : -1)));
@@ -1414,6 +1505,7 @@ namespace ISmartDemo
                 pageNumber.Text = (pageIndex + 1) + " / " + (maxPage + 1);
                 foot.Text = matches.Count == 0 ? (app.units.Count == 0 ? "Add a unit above to start." : "No matching units. Select Show all to clear the filter.") :
                     "Ctrl+F   Search      ·      Ctrl+S   Save      ·      Esc   Cancel      ·      F1   Show all";
+                undo.Enabled = app.unitHistory.Count > 0;
                 export.Enabled = matches.Count > 0;
                 ArrangeUnits();
             }
@@ -1581,6 +1673,8 @@ namespace ISmartDemo
                     ErrorAt(name, "That UOM name is already in use."); return;
                 }
                 bool update = editing != null;
+                if (update && app.units[key] == value) { ResetEditor(); Notify("No changes to save.", false); return; }
+                app.unitHistory.Push(new KeyValuePair<string,string>(key, update ? app.units[key] : null));
                 app.units[key] = value;
                 search.Clear(); Fill(); ResetEditor();
                 pageIndex = Math.Max(0, matches.FindIndex(p => p.Key == key)) / PageSize;
@@ -1594,8 +1688,33 @@ namespace ISmartDemo
             {
                 if (MessageBox.Show(app, "Delete " + key + " (" + app.units[key] + ") from this demo?", "Delete unit",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                if (editing == key && !CanDiscard()) return;
                 if (editing == key) ResetEditor();
+                app.unitHistory.Push(new KeyValuePair<string,string>(key, app.units[key]));
                 app.units.Remove(key); Fill(); Notify(key + " deleted from this session.", false);
+            }
+
+            private void UndoUnit()
+            {
+                if (app.unitHistory.Count == 0) return;
+                var item = app.unitHistory.Peek();
+                if (editing == item.Key)
+                {
+                    if (!CanDiscard()) return;
+                    ResetEditor();
+                }
+                RestoreUnit(app.units, app.unitHistory.Pop());
+                search.Clear();
+                Fill();
+                int index = matches.FindIndex(p => p.Key == item.Key);
+                if (index >= 0)
+                {
+                    pageIndex = index / PageSize;
+                    RenderPage();
+                    savedCode = item.Key;
+                    grid.CurrentCell = grid.Rows[index % PageSize].Cells[0];
+                }
+                Notify("Undid the last change to " + item.Key + ".", false);
             }
 
             private static string Csv(string text)
@@ -1625,10 +1744,11 @@ namespace ISmartDemo
 
             protected override bool ProcessCmdKey(ref Message msg, Keys key)
             {
+                if (key == (Keys.Control | Keys.Shift | Keys.Z)) { UndoUnit(); return true; }
                 if (key == (Keys.Control | Keys.S)) { SaveUnit(); return true; }
                 if (key == (Keys.Control | Keys.F)) { search.Focus(); search.SelectAll(); return true; }
                 if (key == Keys.F1) { ShowAll(); return true; }
-                if (key == Keys.Escape) { ResetEditor(); return true; }
+                if (key == Keys.Escape) { if (CanDiscard()) ResetEditor(); return true; }
                 return base.ProcessCmdKey(ref msg, key);
             }
         }
