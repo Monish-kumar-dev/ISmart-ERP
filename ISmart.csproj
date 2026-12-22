@@ -6071,6 +6071,8 @@
     </Compile>
     <Compile Include="Program.cs" />
     <Compile Include="Common Module\ModuleWorkspace.cs" />
+    <Compile Include="Common Module\ScreenNavigation.cs" />
+    <Compile Include="Common Module\ScreenBindings.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Stores\Transaction\GateAlert.cs">
       <SubType>Form</SubType>
