@@ -38,6 +38,7 @@ namespace SWOT_MFG
         public FrmLoginNew()
         {
             InitializeComponent();
+            StyleSignIn();
         }
 
         private void BtnCancel_Click(object sender, EventArgs e)
