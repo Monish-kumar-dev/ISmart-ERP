@@ -14,3 +14,13 @@ Select **Enter demo**. The profile is fictional. No credentials or database are 
 4. In Attendance, choose Absent and check that hours become zero. The demo uses a unique employee name per day.
 5. Use Ctrl+K for search, Ctrl+Tab or Ctrl+Shift+Tab to change tabs, and Ctrl+W to close the current register. Collapse the menu or switch to dark mode.
 6. Sign out, then enter again to restore the sample records.
+
+## Original ERP screens
+
+The current demo keeps the modern login, overview, theme and tab bar. The scrollable sidebar opens the original modules. Choose a screen from Masters, Transactions or Reports. Ctrl+K searches all modules, aliases and form names. Some titles and categories are inferred from source paths. This offline catalog is not a user permissions list.
+
+Place ISmart.Demo beside your ERP folder or inside the original project. The viewer searches for ISmart.csproj in the parent folders and their ERP subfolders. If the project is elsewhere use **Locate ERP source** in the picker. Close and reopen a screen after changing folders. Use only the desktop project you trust. The viewer reads WinForms designer declarations and text column descriptions locally. It does not build or run the legacy application.
+
+The index contains 907 designer files from the project. Twenty sample layouts are included for offline use without the full source. Windows Forms controls are drawn at the original designer coordinates using the new color palette. Runtime-created fields, custom controls, reports, lookups and database operations are not reproduced. Use the scroll bars for large screens. Buttons that require the original application are disabled.
+
+Marketing → Masters → UOM supports creating, finding, editing and deleting sample units in memory. Select Sample registers in the picker for working sales, purchase, production and attendance examples. The other forms are layout previews. Do not enter real employee or customer data. Draft fields are temporary.

@@ -102,7 +102,7 @@ namespace ISmartDemo
         }
     }
 
-    internal sealed class Desk : Form
+    internal sealed partial class Desk : Form
     {
         private Ledger data;
         private bool dark, collapsed;
@@ -175,6 +175,7 @@ namespace ISmartDemo
             AcceptButton = null;
             ClearControls(this);
             data = null;
+            ResetScreens();
             views.Clear(); filters.Clear(); tables.Clear(); remembered.Clear(); tabs.Clear(); nav.Clear();
             days = 7; active = 0; chartPage = 1;
             BackColor = Paper;
@@ -204,6 +205,7 @@ namespace ISmartDemo
 
         private void Build()
         {
+            RememberFields();
             foreach (var pair in filters) remembered[pair.Key] = pair.Value.Text;
             SuspendLayout();
             ClearControls(this);
@@ -217,16 +219,7 @@ namespace ISmartDemo
             menu.BackColor = Navy; menu.ForeColor = Color.White; menu.FlatAppearance.MouseOverBackColor = Jade;
             menu.AccessibleName = "Toggle sidebar";
             Caption(rail, collapsed ? "DEMO" : "OFFLINE DEMO", 18, 78, width - 22, 24, 12, Color.Turquoise, true);
-            for (int i = 0; i < Ledger.Pages.Length; i++)
-            {
-                int page = i;
-                string text = Ledger.Pages[i];
-                var button = ActionButton(rail, collapsed ? text.Substring(0, 2) : "    " + text, 10, 120 + i * 50, width - 20, 43, () => OpenPage(page));
-                button.TextAlign = collapsed ? ContentAlignment.MiddleCenter : ContentAlignment.MiddleLeft;
-                button.AccessibleName = text; button.ForeColor = Color.White;
-                button.FlatAppearance.MouseOverBackColor = Color.FromArgb(35, 75, 97);
-                nav.Add(button);
-            }
+            MakeNavigation(width);
             var signout = ActionButton(rail, collapsed ? "Out" : "Sign out", 10, rail.Height - 64, width - 20, 40, delegate
             {
                 if (MessageBox.Show(this, "Sign out and reset all demo entries?", "ISmart", MessageBoxButtons.YesNo) == DialogResult.Yes) Login();
@@ -254,7 +247,8 @@ namespace ISmartDemo
             if (views.ContainsKey(page)) return;
             var panel = new Panel { Size = body.ClientSize, Dock = DockStyle.Fill, AutoScroll = true, Visible = false, BackColor = Paper };
             body.Controls.Add(panel); views[page] = panel;
-            if (page != 0) MakeTable(panel, page);
+            if (page >= FirstScreen) MakeScreen(panel, page);
+            else if (page != 0) MakeTable(panel, page);
         }
 
         private void OpenPage(int page)
@@ -265,20 +259,21 @@ namespace ISmartDemo
             foreach (var pair in views) pair.Value.Visible = pair.Key == page;
             views[page].BringToFront();
             if (page == 0) Dashboard();
-            for (int i = 0; i < nav.Count; i++) nav[i].BackColor = i == active ? Jade : Navy;
+            for (int i = 0; i < nav.Count; i++) nav[i].BackColor = (i == 0 ? active == 0 : active >= FirstScreen && Modules[i - 1] == ScreenInfo(active)[0]) ? Jade : Navy;
             strip.SuspendLayout();
             ClearControls(strip);
             Button current = null;
             foreach (int id in tabs)
             {
                 int target = id;
-                var tab = ActionButton(strip, Ledger.Pages[id], 0, 0, 110, 34, () => OpenPage(target), id == active);
+                var tab = ActionButton(strip, PageName(id), 0, 0, id >= FirstScreen ? 182 : 110, 34, () => OpenPage(target), id == active);
+                tab.AutoEllipsis = true;
                 tab.Margin = new Padding(0, 0, id == 0 ? 6 : 0, 0);
                 if (id == active) current = tab;
                 if (id == 0) continue;
                 var close = ActionButton(strip, "×", 0, 0, 26, 34, () => ClosePage(target), id == active);
                 close.Margin = new Padding(0, 0, 6, 0);
-                close.AccessibleName = "Close " + Ledger.Pages[id];
+                close.AccessibleName = "Close " + PageName(id);
             }
             strip.ResumeLayout(true);
             if (current != null) strip.ScrollControlIntoView(current);
@@ -288,6 +283,7 @@ namespace ISmartDemo
         {
             if (page == 0) return;
             tabs.Remove(page);
+            snapshots.Remove(page);
             views[page].Dispose(); views.Remove(page); tables.Remove(page); filters.Remove(page); remembered.Remove(page);
             OpenPage(active == page ? tabs.Last() : active);
         }
@@ -480,35 +476,7 @@ namespace ISmartDemo
             }
         }
 
-        private void FindScreen()
-        {
-            using (var box = Dialog("Find a screen", 302))
-            {
-                var query = Put(box, new TextBox { Font = Face(18) }, 20, 20, 414, 32);
-                var list = Put(box, new ListBox { Font = Face(16), IntegralHeight = false }, 20, 62, 414, 160);
-                string[] keys = { "dashboard charts overview", "invoice customer sales", "supplier purchase order po",
-                    "production job units", "attendance employee hours" };
-                Action filter = delegate
-                {
-                    list.Items.Clear();
-                    for (int i = 0; i < keys.Length; i++)
-                        if (keys[i].IndexOf(query.Text.Trim(), StringComparison.OrdinalIgnoreCase) >= 0) list.Items.Add(Ledger.Pages[i]);
-                    if (list.Items.Count > 0) list.SelectedIndex = 0;
-                };
-                query.TextChanged += delegate { filter(); }; filter();
-                query.KeyDown += delegate(object sender, KeyEventArgs e)
-                {
-                    if (e.KeyCode != Keys.Down && e.KeyCode != Keys.Up) return;
-                    if (list.Items.Count > 0) list.SelectedIndex = Math.Max(0, Math.Min(list.Items.Count - 1, list.SelectedIndex + (e.KeyCode == Keys.Up ? -1 : 1)));
-                    e.SuppressKeyPress = true;
-                };
-                Action select = delegate { if (list.SelectedItem != null) box.DialogResult = DialogResult.OK; };
-                list.DoubleClick += delegate { select(); };
-                box.AcceptButton = ActionButton(box, "Open screen", 274, 238, 160, 43, select, true);
-                box.CancelButton = ActionButton(box, "Cancel", 20, 238, 135, 43, box.Close);
-                if (box.ShowDialog(this) == DialogResult.OK) OpenPage(Array.IndexOf(Ledger.Pages, (string)list.SelectedItem));
-            }
-        }
+        private void FindScreen() { Browse(null); }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys key)
         {
