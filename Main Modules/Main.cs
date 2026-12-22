@@ -46,6 +46,32 @@ namespace SWOT_MFG
         public frmMain()
         {
             InitializeComponent();
+            // Build after Load has applied the existing module permissions.
+            Shown += delegate
+            {
+                var workspace = new ModuleWorkspace(this, LblUser.Text,
+                    delegate { pbLogout_Click(pbLogout, EventArgs.Empty); });
+                workspace.Add(pnlPurchase, "Purchase", "Supply chain", pnlPurchase_Click);
+                workspace.Add(pnlStores, "Stores", "Supply chain", pnlStores_Click);
+                workspace.Add(pnlProduction, "Production", "Operations", pnlProduction_Click);
+                workspace.Add(pnlQuality, "Quality", "Operations", pnlQuality_Click);
+                workspace.Add(pnlService, "Maintenance", "Operations", pnlService_Click);
+                workspace.Add(pnlSales, "Marketing", "Sales", pnlSales_Click);
+                workspace.Add(pnlAccounts, "Accounts", "Finance", pnlAccounts_Click);
+                workspace.Add(pnlExcise, "GST taxation", "Finance", pnlExcise_Click);
+                workspace.Add(PnlCosting, "Costing", "Finance", PnlCosting_Click);
+                workspace.Add(pnlBudget, "Budget", "Finance", pnlBudget_Click);
+                workspace.Add(pnlHR, "Payroll", "People", pnlHR_Click);
+                workspace.Add(pnlUserProfile, "User profile", "People", pnlUserProfile_Click);
+                workspace.Add(pnlRandD, "R&D", "Engineering", pnlRandD_Click);
+                workspace.Add(PanelNPD, "NPD", "Engineering", PanelNPD_Click);
+                workspace.Add(pbTool, "Project", "Engineering", pbTool_Click);
+                workspace.Add(panel1, "Task", "Planning", panel1_Click);
+                workspace.Add(PanDash, "Dashboard", "Insights", PanDash_Click);
+                workspace.Add(MISPanel, "MIS", "Insights", MISPanel_Click);
+                workspace.Add(pnlAdmin, "Admin", "System", pnlAdmin_Click);
+                workspace.ShowWorkspace();
+            };
         }
 
         string optionsDirection = "down";
