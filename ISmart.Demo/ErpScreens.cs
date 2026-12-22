@@ -1036,10 +1036,9 @@ namespace ISmartDemo
                     BackColor = app.Paper;
                 }
 
-                protected override void OnPaint(PaintEventArgs e)
+                internal void PaintGradient(Graphics g)
                 {
-                    if (Width < 160) return;
-                    var g = e.Graphics;
+                    if (Width < 160 || Height < 2) return;
                     var rect = new Rectangle(0, 0, Width - 1, Height - 1);
                     g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                     using (var path = ScreenBrowser.Round(rect, 14))
@@ -1057,6 +1056,13 @@ namespace ISmartDemo
                         }
                         g.Restore(state);
                     }
+                }
+
+                protected override void OnPaint(PaintEventArgs e)
+                {
+                    if (Width < 160) return;
+                    var g = e.Graphics;
+                    PaintGradient(g);
                     int top = Height / 2 - 23;
                     using (var tile = ScreenBrowser.Round(new Rectangle(20, top, 46, 46), 13))
                     using (var soft = new SolidBrush(Color.FromArgb(35, 126, 245, 222)))
@@ -1293,7 +1299,19 @@ namespace ISmartDemo
                 {
                     if (Width < 20 || Height < 20) return;
                     var g = e.Graphics;
-                    if (!(Parent is Banner)) g.Clear(BackColor);
+                    var header = Parent as Banner;
+                    if (header == null) g.Clear(BackColor);
+                    else
+                    {
+                        // Match the banner under the rounded corners on every hover frame.
+                        var state = g.Save();
+                        try
+                        {
+                            g.TranslateTransform(-Left, -Top);
+                            header.PaintGradient(g);
+                        }
+                        finally { g.Restore(state); }
+                    }
                     g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                     Color start = primary ? Jade : app.Surface, end = primary ? Color.FromArgb(0, 77, 74) : app.Hover;
                     int n = Enabled ? level : 0;
