@@ -140,6 +140,7 @@ namespace SWOT_MFG
         private readonly Label summary = WorkspaceStyle.Caption("", 10, WorkspaceStyle.Muted);
         private readonly Button[] filters = new Button[3];
         private readonly Label identity;
+        private readonly Button menu = new Button();
         private readonly Button findScreen = new Button();
         private readonly Button classic = new Button(), exit = new Button();
         private readonly Label logo = WorkspaceStyle.Caption("ISmart   /   ERP", 14, Color.White);
@@ -175,6 +176,9 @@ namespace SWOT_MFG
                     if (first != null) OpenEntry(first);
                 }
             };
+            WorkspaceStyle.Style(menu, "☰  Menu", true);
+            menu.Click += delegate { ModuleDrawer.Toggle(owner); };
+            header.Controls.Add(menu);
             WorkspaceStyle.Style(findScreen, "Find screen   Ctrl+Shift+F", true);
             findScreen.Click += delegate { ScreenFinder.Open(owner, search.Text.Trim()); };
             Controls.Add(findScreen);
@@ -196,6 +200,12 @@ namespace SWOT_MFG
             owner.KeyPreview = true;
             owner.KeyDown += delegate(object sender, KeyEventArgs e)
             {
+                if (e.KeyData == (Keys.Control | Keys.Shift | Keys.M))
+                {
+                    e.SuppressKeyPress = true;
+                    ModuleDrawer.Toggle(owner);
+                    return;
+                }
                 if (e.KeyData == (Keys.Control | Keys.Shift | Keys.F))
                 {
                     e.SuppressKeyPress = true;
@@ -337,8 +347,10 @@ namespace SWOT_MFG
             int width = Math.Max(1, w - pad * 2);
             int unit = Math.Max(40, search.Height + 12);
             header.SetBounds(0, 0, w, unit + 28);
-            logo.SetBounds(pad, 0, 176, header.Height);
-            identity.SetBounds(pad + 184, 0, Math.Max(0, width - 480), header.Height);
+            menu.SetBounds(pad, 14, 110, unit);
+            logo.Visible = width >= 600;
+            logo.SetBounds(pad + 126, 0, 176, header.Height);
+            identity.SetBounds(pad + 310, 0, Math.Max(0, width - 596), header.Height);
             classic.SetBounds(w - pad - 270, 14, 150, unit);
             exit.SetBounds(w - pad - 110, 14, 110, unit);
             int y = header.Height + 16;
