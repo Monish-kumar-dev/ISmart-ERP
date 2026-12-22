@@ -13,7 +13,7 @@ namespace ISmartDemo
         [STAThread]
         private static void Main(string[] args)
         {
-            if (args.Contains("--self-test")) { Ledger.Test(); return; }
+            if (args.Contains("--self-test")) { Ledger.Test(); Desk.TestWorkspace(); return; }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new Desk());
@@ -115,6 +115,7 @@ namespace ISmartDemo
         private readonly List<Button> nav = new List<Button>();
         private Panel body, rail;
         private FlowLayoutPanel strip;
+        private Button openTabs;
         private static readonly Color Navy = Color.FromArgb(14, 32, 55);
         private static readonly Color Jade = Color.FromArgb(0, 111, 99);
         private Color Paper { get { return dark ? Color.FromArgb(15, 25, 41) : Color.FromArgb(241, 245, 249); } }
@@ -131,7 +132,7 @@ namespace ISmartDemo
 
         internal Desk()
         {
-            Text = "ISmart ERP   /   Offline demo";
+            Text = "ISmart ERP   /   Offline demo V6";
             StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.None;
             MinimumSize = new Size(900, 620);
@@ -233,12 +234,18 @@ namespace ISmartDemo
             });
             signout.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
             int x = width + 20, w = ClientSize.Width - width - 40;
-            var find = ActionButton(this, "Search screens     Ctrl+K", x, 16, 225, 38, FindScreen);
-            find.ForeColor = Accent;
-            var theme = ActionButton(this, dark ? "Light mode" : "Dark mode", x + w - 126, 16, 126, 38, delegate { dark = !dark; Build(); });
+            var find = new UnitMaster.UnitButton(this, this, "Search screens     Ctrl+K", "search", false, FindScreen);
+            find.SetBounds(x, 16, 206, 40);
+            openTabs = new UnitMaster.UnitButton(this, this, "Open tabs", "tabs", false, BrowseTabs);
+            openTabs.SetBounds(x + 214, 16, 150, 40);
+            var theme = new UnitMaster.UnitButton(this, this, dark ? "Light mode" : "Dark mode", dark ? "sun" : "moon", false,
+                delegate { dark = !dark; Build(); });
+            theme.SetBounds(x + w - 128, 16, 128, 40);
             theme.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            var today = Caption(this, data.Today.ToString("ddd, dd MMM yyyy"), x + w - 300, 16, 169, 38, 14, Muted);
+            var today = Caption(this, data.Today.ToString("ddd, dd MMM yyyy"), x + w - 289, 16, 156, 40, 14, Muted);
             today.Anchor = theme.Anchor;
+            today.Visible = w >= 670;
+            theme.LocationChanged += delegate { today.Visible = theme.Left >= x + 542; };
             strip = Put(this, new FlowLayoutPanel { AutoScroll = true, WrapContents = false }, x, 66, w, 55);
             strip.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             body = Put(this, new Panel(), x, 124, w, ClientSize.Height - 140);
@@ -272,7 +279,9 @@ namespace ISmartDemo
                 recentScreens.Insert(0, page);
                 if (recentScreens.Count > 24) recentScreens.RemoveAt(24);
             }
+            closedTabs.Remove(page);
             if (!tabs.Contains(page)) tabs.Add(page);
+            openTabs.Text = "Open tabs   " + tabs.Count;
             active = page;
             EnsureView(page);
             foreach (var pair in views) pair.Value.Visible = pair.Key == page;
@@ -287,6 +296,12 @@ namespace ISmartDemo
                 int target = id;
                 var tab = ActionButton(strip, PageName(id), 0, 0, id >= FirstScreen ? 182 : 110, 34, () => OpenPage(target), id == active);
                 tab.AutoEllipsis = true;
+                tab.AccessibleName = id < FirstScreen ? PageName(id) : ScreenInfo(id)[0] + " / " + PageName(id);
+                if (id != 0) tab.MouseUp += delegate(object sender, MouseEventArgs e)
+                {
+                    if (e.Button == MouseButtons.Middle) ClosePage(target);
+                };
+                if (id == active) tab.Paint += PaintActiveTab;
                 tab.Margin = new Padding(0, 0, id == 0 ? 6 : 0, 0);
                 if (id == active) current = tab;
                 if (id == 0) continue;
@@ -298,18 +313,156 @@ namespace ISmartDemo
             if (current != null) strip.ScrollControlIntoView(current);
         }
 
+        private static void PaintActiveTab(object sender, PaintEventArgs e)
+        {
+            var tab = (Button)sender;
+            using (var brush = new SolidBrush(Color.FromArgb(104, 238, 205)))
+                e.Graphics.FillRectangle(brush, 12, tab.Height - 3, tab.Width - 24, 3);
+        }
+
         private void ClosePage(int page)
         {
-            if (page == 0) return;
-            tabs.Remove(page);
-            snapshots.Remove(page);
-            views[page].Dispose(); views.Remove(page); tables.Remove(page); filters.Remove(page); remembered.Remove(page);
-            OpenPage(active == page ? tabs.Last() : active);
+            if (page == 0 || !tabs.Contains(page)) return;
+            RememberFields(page);
+            if (filters.ContainsKey(page)) remembered[page] = filters[page].Text;
+            int position = tabs.IndexOf(page);
+            tabs.RemoveAt(position);
+            int oldest = RememberClosed(closedTabs, page);
+            if (oldest >= 0)
+            {
+                snapshots.Remove(oldest);
+                remembered.Remove(oldest);
+            }
+            views[page].Dispose(); views.Remove(page); tables.Remove(page); filters.Remove(page);
+            OpenPage(active == page ? tabs[Math.Min(position, tabs.Count - 1)] : active);
         }
 
         private string Amount(int page, decimal value)
         {
             return page <= 2 ? "₹" + value.ToString("N2", India) : value.ToString("0.##");
+        }
+
+        // Keep the animation timer local to the chart so resize and theme changes dispose it.
+        private sealed class TrendChart : Panel
+        {
+            private readonly Timer reveal = new Timer { Interval = 16 };
+            private readonly System.Diagnostics.Stopwatch elapsed = new System.Diagnostics.Stopwatch();
+            private readonly decimal[] values;
+            private readonly decimal peak;
+            private readonly Desk app;
+            private readonly int page;
+            private readonly Label detail;
+            private int hot = -1, pinned = -1;
+            private float progress = 1;
+
+            internal TrendChart(Desk owner, int metric, int length)
+            {
+                app = owner; page = metric;
+                DoubleBuffered = true;
+                BackColor = app.Surface;
+                values = Enumerable.Range(0, length).Select(i => owner.data.Data[metric]
+                    .Where(r => r.Day == owner.data.Today.AddDays(i + 1 - length)).Sum(r => r.Value)).ToArray();
+                peak = Math.Max(1m, values.Max());
+                detail = Caption(this, "", 16, 207, 110, 32, 14, app.Muted);
+                Resize += delegate { detail.Width = Math.Max(1, Width - 32); };
+                Describe();
+                reveal.Tick += delegate
+                {
+                    double remaining = Math.Max(0, 1 - elapsed.Elapsed.TotalMilliseconds / 310);
+                    progress = (float)(1 - remaining * remaining * remaining);
+                    if (remaining <= 0) reveal.Stop();
+                    Invalidate();
+                };
+                if (SystemInformation.IsMenuAnimationEnabled)
+                {
+                    progress = 0;
+                    elapsed.Start();
+                    reveal.Start();
+                }
+            }
+
+            private void Describe()
+            {
+                int i = hot >= 0 ? hot : pinned;
+                detail.Text = i < 0 ? "Hover to preview a day   ·   Click to pin its total" :
+                    app.data.Today.AddDays(i + 1 - values.Length).ToString("ddd, dd MMM yyyy") + "    /    " +
+                    Ledger.Pages[page] + "    " + app.Amount(page, values[i]) +
+                    (page == 3 ? " units" : page == 4 ? " hours" : "") + (i == pinned ? "    ·    Pinned" : "");
+                Invalidate();
+            }
+
+            private int DayAt(Point p)
+            {
+                if (p.X < 18 || p.X >= Width - 18 || p.Y < 50 || p.Y > 205) return -1;
+                return (p.X - 18) * values.Length / (Width - 36);
+            }
+
+            protected override void OnMouseMove(MouseEventArgs e)
+            {
+                base.OnMouseMove(e);
+                int day = DayAt(e.Location);
+                if (day == hot) return;
+                hot = day;
+                Cursor = hot < 0 ? Cursors.Default : Cursors.Hand;
+                Describe();
+            }
+
+            protected override void OnMouseLeave(EventArgs e)
+            {
+                base.OnMouseLeave(e);
+                hot = -1;
+                Describe();
+            }
+
+            protected override void OnMouseClick(MouseEventArgs e)
+            {
+                base.OnMouseClick(e);
+                int day = DayAt(e.Location);
+                if (day < 0 || e.Button != MouseButtons.Left) return;
+                pinned = pinned == day ? -1 : day;
+                Describe();
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                if (Width < 200) return;
+                var g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                float step = (Width - 36f) / values.Length;
+                using (var tint = new SolidBrush(app.Muted))
+                using (var font = Face(12))
+                using (var line = new Pen(app.Paper))
+                {
+                    for (int k = 0; k <= 4; k++) g.DrawLine(line, 18, 177 - 28*k, Width - 18, 177 - 28*k);
+                    for (int i = 0; i < values.Length; i++)
+                    {
+                        int h = (int)Math.Round((float)(values[i] / peak) * 112 * progress);
+                        int center = (int)(18 + (i + .5f) * step);
+                        int barWidth = Math.Min(72, (int)(step * .68f));
+                        bool selected = i == hot || i == pinned;
+                        Color color = selected ? (app.dark ? Color.LightSkyBlue : Color.FromArgb(40, 99, 196)) : app.Accent;
+                        if (h > 0)
+                        {
+                            var rect = new Rectangle(center - barWidth / 2, 177 - h, barWidth, h);
+                            using (var brush = new LinearGradientBrush(rect, color, Color.FromArgb(165, color), 90f))
+                            {
+                                if (h < 4 || barWidth < 4) g.FillRectangle(brush, rect);
+                                else using (var path = ScreenBrowser.Round(rect, Math.Min(6, Math.Min(h, barWidth) / 2)))
+                                    g.FillPath(brush, path);
+                            }
+                        }
+                        if (values.Length == 7 || i % 5 == 0 || i == values.Length - 1)
+                            g.DrawString(app.data.Today.AddDays(i + 1 - values.Length).ToString("dd"), font, tint, center - 7, 182);
+                    }
+                }
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) reveal.Dispose();
+                base.Dispose(disposing);
+            }
         }
 
         private void Dashboard()
@@ -334,43 +487,14 @@ namespace ISmartDemo
                 go.TextAlign = ContentAlignment.MiddleLeft; go.ForeColor = Accent;
             }
             int y = 58 + 4 / cols * 117;
-            var chart = Put(panel, new Panel { BackColor = Surface }, 0, y, width, 248);
-            Caption(chart, "Daily totals", 16, 10, 180, 33, 17, Ink, true);
-            for (int i = 1; i <= 3; i++)
+            var chart = Put(panel, new TrendChart(this, chartPage, days), 0, y, width, 248);
+            Caption(chart, "Daily totals", 16, 10, width - 454, 33, 17, Ink, true);
+            for (int i = 1; i <= 4; i++)
             {
                 int selected = i;
-                ActionButton(chart, Ledger.Pages[i], width - 354 + (i - 1) * 113, 10, 106, 32,
+                ActionButton(chart, Ledger.Pages[i], width - 434 + (i - 1) * 106, 10, 102, 32,
                     delegate { chartPage = selected; Dashboard(); }, i == chartPage);
             }
-            var values = Enumerable.Range(0, days).Select(i => data.Data[chartPage]
-                .Where(r => r.Day == data.Today.AddDays(i + 1 - days)).Sum(r => r.Value)).ToArray();
-            var detail = Caption(chart, "Select a bar for the day's total", 16, 207, width - 30, 32, 14, Muted);
-            chart.Paint += delegate(object sender, PaintEventArgs e)
-            {
-                float step = (chart.Width - 36f) / values.Length;
-                decimal max = Math.Max(1m, values.Max());
-                using (var brush = new SolidBrush(Accent))
-                using (var tint = new SolidBrush(Muted))
-                using (var font = Face(12))
-                {
-                    for (int i = 0; i < values.Length; i++)
-                    {
-                        float h = (float)(values[i] / max) * 110;
-                        float left = 18 + i * step;
-                        e.Graphics.FillRectangle(brush, left + step * .12f, 177 - h, step * .76f, h);
-                        if (values.Length == 7 || i % 5 == 0 || i == values.Length - 1)
-                            e.Graphics.DrawString(data.Today.AddDays(i + 1 - values.Length).ToString("dd"), font, tint, left + step / 2 - 7, 182);
-                    }
-                }
-            };
-            chart.Cursor = Cursors.Hand;
-            chart.MouseClick += delegate(object sender, MouseEventArgs e)
-            {
-                if (e.X < 18 || e.X >= chart.Width - 18 || e.Y < 50 || e.Y > 205) return;
-                int index = (e.X - 18) * values.Length / (chart.Width - 36);
-                detail.Text = data.Today.AddDays(index + 1 - days).ToString("dd MMM") + "    /    " +
-                    Ledger.Pages[chartPage] + "    " + Amount(chartPage, values[index]) + (chartPage == 3 ? " units" : "");
-            };
             y += 262;
             Caption(panel, "Needs attention   /   All demo records", 0, y, width, 36, 17, Ink, true);
             for (int i = 1; i <= 3; i++)
@@ -501,6 +625,12 @@ namespace ISmartDemo
         {
             if (data != null)
             {
+                if (key == (Keys.Control | Keys.Shift | Keys.A)) { BrowseTabs(); return true; }
+                if (key == (Keys.Control | Keys.Shift | Keys.T))
+                {
+                    if (closedTabs.Count > 0) OpenPage(closedTabs[0]);
+                    return true;
+                }
                 if (key == (Keys.Control | Keys.K)) { FindScreen(); return true; }
                 if (key == (Keys.Control | Keys.W)) { if (browser != null) OpenPage(active); else ClosePage(active); return true; }
                 if (key == (Keys.Control | Keys.Tab) || key == (Keys.Control | Keys.Shift | Keys.Tab))
