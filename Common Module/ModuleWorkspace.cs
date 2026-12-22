@@ -140,6 +140,7 @@ namespace SWOT_MFG
         private readonly Label summary = WorkspaceStyle.Caption("", 10, WorkspaceStyle.Muted);
         private readonly Button[] filters = new Button[3];
         private readonly Label identity;
+        private readonly Button findScreen = new Button();
         private readonly Button classic = new Button(), exit = new Button();
         private readonly Label logo = WorkspaceStyle.Caption("ISmart   /   ERP", 14, Color.White);
         private readonly Label title = WorkspaceStyle.Caption("Workspace", 22, WorkspaceStyle.Ink);
@@ -174,6 +175,9 @@ namespace SWOT_MFG
                     if (first != null) OpenEntry(first);
                 }
             };
+            WorkspaceStyle.Style(findScreen, "Find screen   Ctrl+Shift+F", true);
+            findScreen.Click += delegate { ScreenFinder.Open(owner, search.Text.Trim()); };
+            Controls.Add(findScreen);
             grid.AutoScroll = true;
             Controls.AddRange(new Control[] { header, title, search, summary, grid });
             string[] names = { "All modules", "Favorites", "Recent" };
@@ -192,6 +196,12 @@ namespace SWOT_MFG
             owner.KeyPreview = true;
             owner.KeyDown += delegate(object sender, KeyEventArgs e)
             {
+                if (e.KeyData == (Keys.Control | Keys.Shift | Keys.F))
+                {
+                    e.SuppressKeyPress = true;
+                    ScreenFinder.Open(owner, "");
+                    return;
+                }
                 if (e.KeyData != (Keys.Control | Keys.K)) return;
                 e.SuppressKeyPress = true;
                 ShowWorkspace();
@@ -242,6 +252,41 @@ namespace SWOT_MFG
             return (mode == 2 ? recent : entries).Where(item => item.Allowed &&
                 (mode != 1 || item.Favorite) &&
                 (item.Name + " " + item.Group).IndexOf(term, StringComparison.CurrentCultureIgnoreCase) >= 0);
+        }
+
+        internal void CollectModules(List<ScreenChoice> choices, List<string> loaded)
+        {
+            foreach (var candidate in entries)
+            {
+                var entry = candidate;
+                if (!entry.Allowed) continue;
+                string name = entry.Name == "Order process" ? "Marketing" : entry.Name;
+                if (loaded.Contains(name)) continue;
+                choices.Add(new ScreenChoice {
+                    Label = "Open module   /   " + entry.Name,
+                    Keywords = name + " " + ScreenKeywords.For(entry.Name),
+                    Select = delegate(string term)
+                    {
+                        if (!entry.Allowed) return;
+                        var before = Application.OpenForms.Cast<Form>().Where(f => f.Visible).ToList();
+                        OpenEntry(entry);
+                        if (term.Length == 0 || IsDisposed || entry.Name.IndexOf(term, StringComparison.CurrentCultureIgnoreCase) >= 0) return;
+                        // Let the module finish loading its user-specific ribbon before searching it.
+                        foreach (var candidateWindow in Application.OpenForms.Cast<Form>().ToArray())
+                        {
+                            var target = candidateWindow;
+                            if (!target.Visible || !target.TopLevel || before.Contains(target)) continue;
+                            target.BeginInvoke((Action)delegate
+                            {
+                                if (target.IsDisposed || !target.Visible || !target.Enabled) return;
+                                var bar = target.Controls.OfType<ScreenNavigation>().FirstOrDefault();
+                                if (bar != null && bar.Module == name && Form.ActiveForm == target)
+                                    ScreenFinder.Open(target, term);
+                            });
+                        }
+                    }
+                });
+            }
         }
 
         private void OpenEntry(Entry item)
@@ -297,7 +342,8 @@ namespace SWOT_MFG
             classic.SetBounds(w - pad - 270, 14, 150, unit);
             exit.SetBounds(w - pad - 110, 14, 110, unit);
             int y = header.Height + 16;
-            title.SetBounds(pad, y, width, unit + 10);
+            title.SetBounds(pad, y, Math.Max(1, width - 260), unit + 10);
+            findScreen.SetBounds(w - pad - 252, y + 5, 252, unit);
             y += unit + 14;
             summary.SetBounds(pad, y, width, unit);
             y += unit;
