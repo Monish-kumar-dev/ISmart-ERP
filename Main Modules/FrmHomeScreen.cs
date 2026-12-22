@@ -44,6 +44,24 @@ namespace SWOT_MFG
         public FrmHomeScreen()
         {
             InitializeComponent();
+            // Build after Load has applied the existing module permissions.
+            Shown += delegate
+            {
+                var workspace = new ModuleWorkspace(this, toolStripLblUserName.Text,
+                    delegate { toolStripBtnSignOut.PerformClick(); });
+                workspace.Add(BtnPurchase, "Purchase", "Supply chain", BtnPurchase_Click);
+                workspace.Add(BtnStores, "Stores", "Supply chain", BtnStores_Click);
+                workspace.Add(BtnProduction, "Production", "Operations", BtnProduction_Click);
+                workspace.Add(BtnQuality, "Quality", "Operations", BtnQuality_Click);
+                workspace.Add(BtnSales, "Order process", "Sales", BtnSales_Click);
+                workspace.Add(BtnAccounts, "Accounts", "Finance", BtnAccounts_Click);
+                workspace.Add(BtnPayroll, "Payroll", "People", BtnPayroll_Click);
+                workspace.Add(BtnTimeShhet, "Time sheets", "People", BtnTimeShhet_Click);
+                workspace.Add(BtnPersonalProfile, "Personal profile", "People", BtnPersonalProfile_Click);
+                workspace.Add(BtnApproval, "Approvals", "Requests", BtnApproval_Click);
+                workspace.Add(BtnStatus, "Status", "Requests", BtnStatus_Click);
+                workspace.ShowWorkspace();
+            };
             //timer1.Interval = 1000;
             //timer1.Start();
             toolStripLblTIme.Text = Convert.ToDateTime(SW.SWDateNow()).ToString("dd/MMM/yyyy HH:mm:ss");
