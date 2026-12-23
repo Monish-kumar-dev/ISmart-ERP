@@ -4,6 +4,8 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Linq;
+using System.IO;
+using System.Xml;
 using System.Windows.Forms;
 
 namespace ISmartDemo
@@ -13,7 +15,7 @@ namespace ISmartDemo
         [STAThread]
         private static void Main(string[] args)
         {
-            if (args.Contains("--self-test")) { Ledger.Test(); Desk.TestWorkspace(); return; }
+            if (args.Contains("--self-test")) { Ledger.Test(); Desk.TestWorkspace(); Desk.CheckSnapshot(); return; }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new Desk());
@@ -117,13 +119,15 @@ namespace ISmartDemo
         private FlowLayoutPanel strip;
         private Button openTabs;
         private static readonly Color Navy = Color.FromArgb(14, 32, 55);
-        private static readonly Color Jade = Color.FromArgb(0, 111, 99);
+        private int palette;
+        private Color Jade { get { return palette == 1 ? Color.FromArgb(36, 88, 182) :
+            palette == 2 ? Color.FromArgb(105, 63, 177) : Color.FromArgb(0, 111, 99); } }
         private Color Paper { get { return dark ? Color.FromArgb(15, 25, 41) : Color.FromArgb(241, 245, 249); } }
         private Color Surface { get { return dark ? Color.FromArgb(29, 45, 66) : Color.White; } }
         private Color Ink { get { return dark ? Color.WhiteSmoke : Navy; } }
         private Color Muted { get { return dark ? Color.FromArgb(182, 201, 219) : Color.FromArgb(76, 97, 120); } }
-        private Color Accent { get { return dark ? Color.FromArgb(84, 222, 194) : Jade; } }
-        private Color Hover { get { return dark ? Color.FromArgb(45, 70, 91) : Color.FromArgb(217, 242, 237); } }
+        private Color Accent { get { return !dark ? Jade : palette == 1 ? Color.LightSkyBlue : palette == 2 ? Color.Plum : Color.FromArgb(84, 222, 194); } }
+        private Color Hover { get { return dark ? Color.FromArgb(45, 70, 91) : palette == 1 ? Color.AliceBlue : palette == 2 ? Color.Lavender : Color.FromArgb(217, 242, 237); } }
         private static readonly CultureInfo India = CultureInfo.GetCultureInfo("en-IN");
         private static Font Face(float size, bool bold = false)
         {
@@ -132,7 +136,7 @@ namespace ISmartDemo
 
         internal Desk()
         {
-            Text = "ISmart ERP   /   Offline demo V6";
+            Text = "ISmart ERP   /   Offline demo V7";
             StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.None;
             MinimumSize = new Size(900, 620);
@@ -166,9 +170,220 @@ namespace ISmartDemo
             var b = new Button { Text = text, UseMnemonic = false, Cursor = Cursors.Hand, FlatStyle = FlatStyle.Flat,
                 Font = Face(14, true), BackColor = primary ? Jade : Surface, ForeColor = primary ? Color.White : Ink };
             b.FlatAppearance.BorderSize = 0;
-            b.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(0, 86, 80) : Hover;
+            b.FlatAppearance.MouseOverBackColor = primary ? ControlPaint.Dark(Jade, .15f) : Hover;
             b.Click += delegate { action(); };
             return Put(parent, b, x, y, w, h);
+        }
+
+        private sealed class WelcomeArt : Panel
+        {
+            private readonly Timer frames = new Timer { Interval = 30 };
+            private readonly System.Diagnostics.Stopwatch time = new System.Diagnostics.Stopwatch();
+            private readonly Color tint;
+
+            internal WelcomeArt(Color color)
+            {
+                tint = color;
+                DoubleBuffered = true;
+                if (!SystemInformation.IsMenuAnimationEnabled) return;
+                frames.Tick += delegate {
+                    if (time.ElapsedMilliseconds >= 1450) frames.Stop();
+                    Invalidate();
+                };
+                time.Start();
+                frames.Start();
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                if (Width < 2 || Height < 2) return;
+                var g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var bg = new LinearGradientBrush(ClientRectangle, Navy, tint, 58f))
+                    g.FillRectangle(bg, ClientRectangle);
+                float t = time.IsRunning ? (float)Math.Min(1, time.ElapsedMilliseconds / 1450d) : 1f;
+                float shift = (1 - t) * (1 - t) * 95;
+                using (var line = new Pen(Color.FromArgb(76, 175, 237, 255), 1.3f))
+                    for (int i = 0; i < 22; i++)
+                        g.DrawBezier(line, -10, 306 + i*6, 132, 420 - i*6 + shift, 197, 220 + i*11, 360, 280 + i*6);
+                for (int i = 0; i < 3; i++)
+                {
+                    int y = 48 + i * 9 - (int)(shift * (3 - i) / 6);
+                    using (var brush = new SolidBrush(Color.FromArgb(255 - i * 54, 189, 255, 242)))
+                        g.FillPolygon(brush, new[] { new Point(32,y), new Point(49,y-7), new Point(66,y), new Point(49,y+7) });
+                }
+            }
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) frames.Dispose();
+                base.Dispose(disposing);
+            }
+        }
+
+        private Button toolsButton;
+        private const string DemoFilter = "ISmart demo snapshot (*.ismart)|*.ismart";
+
+        private void ShowTools()
+        {
+            var menu = new ContextMenuStrip();
+            menu.Items.Add("Save demo snapshot…", null, delegate { SaveDemo(); });
+            menu.Items.Add(new ToolStripSeparator());
+            string[] colors = { "Teal", "Blue", "Violet" };
+            for (int i = 0; i < colors.Length; i++)
+            {
+                int choice = i;
+                var item = new ToolStripMenuItem(colors[i] + " accent") { Checked = palette == i };
+                item.Click += delegate { palette = choice; Build(); };
+                menu.Items.Add(item);
+            }
+            menu.Closed += delegate { if (!IsDisposed && IsHandleCreated) BeginInvoke(new Action(menu.Dispose)); };
+            menu.Show(toolsButton, new Point(0, toolsButton.Height));
+        }
+
+        private static XmlDocument Snapshot(Ledger ledger, IDictionary<string,string> values, int color, bool night)
+        {
+            var doc = new XmlDocument();
+            var root = doc.CreateElement("ISmartDemo");
+            doc.AppendChild(root);
+            root.SetAttribute("version", "7");
+            root.SetAttribute("palette", XmlConvert.ToString(color));
+            root.SetAttribute("dark", XmlConvert.ToString(night));
+            foreach (var pair in values)
+            {
+                var unit = doc.CreateElement("unit");
+                unit.SetAttribute("code", pair.Key);
+                unit.InnerText = pair.Value;
+                root.AppendChild(unit);
+            }
+            for (int i = 1; i <= 4; i++)
+                foreach (var r in ledger.Data[i])
+                {
+                    var row = doc.CreateElement("row");
+                    row.SetAttribute("page", XmlConvert.ToString(i));
+                    row.SetAttribute("day", r.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+                    row.SetAttribute("value", XmlConvert.ToString(r.Value));
+                    row.SetAttribute("status", r.Status);
+                    row.InnerText = r.Name;
+                    root.AppendChild(row);
+                }
+            return doc;
+        }
+
+        private static Ledger ReadSnapshot(Stream stream, IDictionary<string,string> values, out int color, out bool night)
+        {
+            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
+                MaxCharactersInDocument = 8000000, IgnoreComments = true, IgnoreWhitespace = true };
+            var ledger = new Ledger();
+            for (int i = 1; i <= 4; i++) ledger.Data[i].Clear();
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (var reader = XmlReader.Create(stream, settings))
+            {
+                reader.MoveToContent();
+                if (reader.Name != "ISmartDemo" || reader["version"] != "7" || reader.IsEmptyElement)
+                    throw new InvalidDataException("Choose an ISmart V7 demo snapshot.");
+                color = XmlConvert.ToInt32(reader["palette"]);
+                night = XmlConvert.ToBoolean(reader["dark"]);
+                if (color < 0 || color > 2) throw new InvalidDataException("Unknown accent.");
+                reader.ReadStartElement();
+                while (reader.MoveToContent() == XmlNodeType.Element)
+                {
+                    if (reader.Name == "unit")
+                    {
+                        string key = (reader["code"] ?? "").Trim();
+                        string value = reader.ReadElementContentAsString().Trim();
+                        if (key.Length < 1 || key.Length > 50 || value.Length < 1 || value.Length > 150 ||
+                            values.ContainsKey(key) || !names.Add(value)) throw new InvalidDataException("Invalid or duplicate unit.");
+                        values.Add(key, value);
+                    }
+                    else if (reader.Name == "row")
+                    {
+                        int page = XmlConvert.ToInt32(reader["page"]);
+                        DateTime day = DateTime.ParseExact(reader["day"], "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                        decimal amount = XmlConvert.ToDecimal(reader["value"]);
+                        string status = reader["status"];
+                        string name = reader.ReadElementContentAsString();
+                        if (page < 1 || page > 4 || day < DateTimePicker.MinimumDateTime || amount > 999999999 ||
+                            name.Length > 64 || Decimal.Round(amount, 2) != amount)
+                            throw new InvalidDataException("Invalid demo entry.");
+                        ledger.Add(page, name, day, amount, status);
+                    }
+                    else throw new InvalidDataException("Unexpected snapshot record.");
+                }
+                reader.ReadEndElement();
+                if (reader.MoveToContent() != XmlNodeType.None || ledger.Data.Skip(1).Any(list => list.Count == 0))
+                    throw new InvalidDataException("Incomplete demo snapshot.");
+            }
+            return ledger;
+        }
+
+        private void SaveDemo()
+        {
+            using (var dialog = new SaveFileDialog { Filter = DemoFilter, DefaultExt = "ismart",
+                FileName = "ISmart-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".ismart",
+                Title = "Save registers, units and colors • Fictional data only" })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    using (var buffer = new MemoryStream())
+                    {
+                        Snapshot(data, units, palette, dark).Save(buffer);
+                        buffer.Position = 0;
+                        int testColor; bool testDark;
+                        ReadSnapshot(buffer, new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase), out testColor, out testDark);
+                        string path = dialog.FileName;
+                        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                        try
+                        {
+                            File.WriteAllBytes(temp, buffer.ToArray());
+                            if (File.Exists(path)) File.Replace(temp, path, null);
+                            else File.Move(temp, path);
+                        }
+                        finally { if (File.Exists(temp)) File.Delete(temp); }
+                    }
+                    MessageBox.Show(this, "Saved the four registers, UOM and colors. Drafts are excluded.\nOpen saved demo on the welcome screen to resume.", "ISmart");
+                }
+                catch (Exception ex) { MessageBox.Show(this, ex.Message, "Could not save snapshot"); }
+            }
+        }
+
+        private void LoadDemo()
+        {
+            using (var dialog = new OpenFileDialog { Filter = DemoFilter, Title = "Open a saved ISmart demo" })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                var values = new SortedDictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+                int color; bool night; Ledger restored;
+                try
+                {
+                    using (var stream = File.OpenRead(dialog.FileName))
+                        restored = ReadSnapshot(stream, values, out color, out night);
+                }
+                catch (Exception ex) { MessageBox.Show(this, ex.Message, "Could not open snapshot"); return; }
+                units.Clear();
+                foreach (var pair in values) units.Add(pair.Key, pair.Value);
+                palette = color; dark = night; data = restored;
+                AcceptButton = null; tabs.Add(0); Build();
+            }
+        }
+
+        internal static void CheckSnapshot()
+        {
+            var ledger = new Ledger();
+            ledger.Add(1, "Tools & Parts", ledger.Today, 14.75m, "Paid");
+            var source = new Dictionary<string,string> { { "PC", "Piece" } };
+            using (var buffer = new MemoryStream())
+            {
+                Snapshot(ledger, source, 2, true).Save(buffer);
+                buffer.Position = 0;
+                int color; bool night;
+                var restored = new Dictionary<string,string>();
+                var check = ReadSnapshot(buffer, restored, out color, out night);
+                if (color != 2 || !night || restored["PC"] != "Piece" || check.Data[1].Last().Name != "Tools & Parts")
+                    throw new Exception("Snapshot test");
+                for (int i = 1; i <= 4; i++)
+                    if (check.Total(i, 30) != ledger.Total(i, 30)) throw new Exception("Register snapshot");
+            }
         }
 
         private void Login()
@@ -178,32 +393,29 @@ namespace ISmartDemo
             data = null;
             DismissBrowser();
             favorites.Clear(); recentScreens.Clear();
+            rangeIndex = new int[5]; statusIndex = new int[5]; sortIndex = new int[5];
+            statuses = new ComboBox[5]; periods = new ComboBox[5];
             ResetScreens();
             views.Clear(); filters.Clear(); tables.Clear(); remembered.Clear(); tabs.Clear(); nav.Clear();
             days = 7; active = 0; chartPage = 1;
             BackColor = Paper;
             var box = Put(this, new Panel { BackColor = Surface }, (ClientSize.Width - 790) / 2, (ClientSize.Height - 416) / 2, 790, 416);
             box.Anchor = AnchorStyles.None;
-            var left = Put(box, new Panel { BackColor = Navy }, 0, 0, 344, 416);
-            left.Paint += delegate(object sender, PaintEventArgs e)
-            {
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using (var pen = new Pen(Color.FromArgb(65, 70, 222, 204), 2))
-                    for (int i = 0; i < 16; i++) e.Graphics.DrawEllipse(pen, -80 + i * 14, 240 + i * 5, 360, 330);
-            };
-            Caption(left, "ISmart   /   ERP", 32, 34, 280, 36, 20, Color.White, true);
-            Caption(left, "Manufacturing\nworkspace", 32, 119, 285, 100, 34, Color.White, true);
-            Caption(left, "OFFLINE DEMO", 34, 224, 270, 30, 13, Color.Turquoise, true);
+            var left = Put(box, new WelcomeArt(Jade), 0, 0, 344, 416);
+            Caption(left, "ISmart   /   ERP", 77, 38, 242, 36, 20, Color.White, true);
+            Caption(left, "Manufacturing\nworkspace", 30, 119, 305, 100, 34, Color.White, true);
+            Caption(left, "OFFLINE DEMO     /     V7", 34, 226, 277, 28, 13, Color.White, true);
             Caption(box, "Welcome back", 386, 46, 350, 50, 30, Ink, true);
             Caption(box, "DEMO PROFILE", 387, 128, 335, 22, 12, Muted, true);
             Caption(box, "Operations manager", 387, 153, 340, 34, 19, Ink, true);
-            Caption(box, "Fictional records only. Changes reset when you\nsign out or close the app.", 387, 205, 362, 58, 15, Muted);
+            Caption(box, "Use fictional data only. Save a snapshot from\nTools before you sign out or exit.", 387, 205, 362, 58, 15, Muted);
             AcceptButton = ActionButton(box, "Enter demo    →", 387, 288, 358, 48, delegate
             {
                 AcceptButton = null;
                 data = new Ledger(); tabs.Add(0); Build();
             }, true);
-            ActionButton(box, "Exit", 387, 346, 358, 36, Close);
+            ActionButton(box, "Open saved demo", 387, 346, 212, 36, LoadDemo);
+            ActionButton(box, "Exit", 610, 346, 135, 36, Close);
         }
 
         private void Build()
@@ -230,7 +442,7 @@ namespace ISmartDemo
             MakeNavigation(width);
             var signout = ActionButton(rail, collapsed ? "Out" : "Sign out", 10, rail.Height - 64, width - 20, 40, delegate
             {
-                if (MessageBox.Show(this, "Sign out and reset all demo entries?", "ISmart", MessageBoxButtons.YesNo) == DialogResult.Yes) Login();
+                if (MessageBox.Show(this, "Sign out? Changes since your last saved snapshot will be lost.", "ISmart", MessageBoxButtons.YesNo) == DialogResult.Yes) Login();
             });
             signout.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
             int x = width + 20, w = ClientSize.Width - width - 40;
@@ -238,14 +450,17 @@ namespace ISmartDemo
             find.SetBounds(x, 16, 206, 40);
             openTabs = new UnitMaster.UnitButton(this, this, "Open tabs", "tabs", false, BrowseTabs);
             openTabs.SetBounds(x + 214, 16, 150, 40);
+            var tools = new UnitMaster.UnitButton(this, this, "Tools", "menu", false, ShowTools);
+            tools.SetBounds(x + 372, 16, 93, 40);
+            toolsButton = tools;
             var theme = new UnitMaster.UnitButton(this, this, dark ? "Light mode" : "Dark mode", dark ? "sun" : "moon", false,
                 delegate { dark = !dark; Build(); });
             theme.SetBounds(x + w - 128, 16, 128, 40);
             theme.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             var today = Caption(this, data.Today.ToString("ddd, dd MMM yyyy"), x + w - 289, 16, 156, 40, 14, Muted);
             today.Anchor = theme.Anchor;
-            today.Visible = w >= 670;
-            theme.LocationChanged += delegate { today.Visible = theme.Left >= x + 542; };
+            today.Visible = w >= 765;
+            theme.LocationChanged += delegate { today.Visible = theme.Left >= x + 637; };
             strip = Put(this, new FlowLayoutPanel { AutoScroll = true, WrapContents = false }, x, 66, w, 55);
             strip.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             body = Put(this, new Panel(), x, 124, w, ClientSize.Height - 140);
@@ -313,10 +528,10 @@ namespace ISmartDemo
             if (current != null) strip.ScrollControlIntoView(current);
         }
 
-        private static void PaintActiveTab(object sender, PaintEventArgs e)
+        private void PaintActiveTab(object sender, PaintEventArgs e)
         {
             var tab = (Button)sender;
-            using (var brush = new SolidBrush(Color.FromArgb(104, 238, 205)))
+            using (var brush = new SolidBrush(dark ? Accent : Color.White))
                 e.Graphics.FillRectangle(brush, 12, tab.Height - 3, tab.Width - 24, 3);
         }
 
@@ -327,11 +542,13 @@ namespace ISmartDemo
             if (filters.ContainsKey(page)) remembered[page] = filters[page].Text;
             int position = tabs.IndexOf(page);
             tabs.RemoveAt(position);
+            if (page < FirstScreen) periods[page] = statuses[page] = null;
             int oldest = RememberClosed(closedTabs, page);
             if (oldest >= 0)
             {
                 snapshots.Remove(oldest);
                 remembered.Remove(oldest);
+                if (oldest < FirstScreen) statusIndex[oldest] = rangeIndex[oldest] = sortIndex[oldest] = 0;
             }
             views[page].Dispose(); views.Remove(page); tables.Remove(page); filters.Remove(page);
             OpenPage(active == page ? tabs[Math.Min(position, tabs.Count - 1)] : active);
@@ -465,6 +682,63 @@ namespace ISmartDemo
             }
         }
 
+        private sealed class MetricTile : Button
+        {
+            private readonly Desk app;
+            private readonly int page;
+            private readonly string label, amount;
+            private readonly decimal[] series;
+            private bool hot;
+            private readonly Font small = Face(13, true), large = Face(22, true), compact = Face(17, true);
+
+            internal MetricTile(Desk owner, int id, string title)
+            {
+                app = owner; page = id; label = title;
+                amount = owner.Amount(id, owner.data.Total(id, owner.days));
+                series = Enumerable.Range(1, owner.days).Select(n => owner.data.Data[id]
+                    .Where(r => r.Day == owner.data.Today.AddDays(n - owner.days)).Sum(r => r.Value)).ToArray();
+                Text = title + " " + amount;
+                AccessibleName = Text + ". Open " + Ledger.Pages[id];
+                Cursor = Cursors.Hand;
+                DoubleBuffered = true;
+                FlatStyle = FlatStyle.Flat;
+                FlatAppearance.BorderSize = 0;
+                MouseEnter += delegate { hot = true; Invalidate(); };
+                MouseLeave += delegate { hot = false; Invalidate(); };
+                Click += delegate { owner.OpenPage(id); };
+            }
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                if (Width < 100 || Height < 60) return;
+                var g = e.Graphics;
+                g.Clear(app.Paper);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                var color = page == 1 ? app.Accent : page == 2 ? (app.dark ? Color.LightSkyBlue : Color.RoyalBlue) :
+                    page == 3 ? (app.dark ? Color.Plum : Color.DarkOrchid) : (app.dark ? Color.Khaki : Color.SaddleBrown);
+                using (var path = ScreenBrowser.Round(new Rectangle(1,1,Width-3,Height-3), 13))
+                using (var bg = new SolidBrush(hot ? app.Hover : app.Surface))
+                using (var edge = new Pen(Focused || hot ? color : Color.FromArgb(42, app.Muted), Focused ? 2 : 1))
+                { g.FillPath(bg, path); g.DrawPath(edge, path); }
+                var flags = TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter;
+                TextRenderer.DrawText(g, label, small, new Rectangle(14,7,Width-30,21), app.Muted, flags);
+                TextRenderer.DrawText(g, amount, TextRenderer.MeasureText(amount,large).Width > Width-28 ? compact : large,
+                    new Rectangle(13,28,Width-26,34), app.Ink, flags);
+                TextRenderer.DrawText(g, Ledger.Pages[page] + "   →", small, new Rectangle(14,66,105,22), color, flags);
+                decimal peak = Math.Max(1m,series.Max());
+                int span = Math.Min(100, Width - 135);
+                var points = new PointF[series.Length];
+                for (int i = 0; i < series.Length; i++)
+                    points[i] = new PointF(Width-18-span + span*i/(series.Length-1f), 86 - 21*(float)(series[i]/peak));
+                using (var pen = new Pen(color, 2f) { LineJoin = LineJoin.Round })
+                    g.DrawLines(pen, points);
+            }
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) { small.Dispose(); large.Dispose(); compact.Dispose(); }
+                base.Dispose(disposing);
+            }
+        }
+
         private void Dashboard()
         {
             var panel = views[0];
@@ -480,13 +754,9 @@ namespace ISmartDemo
             for (int i = 1; i <= 4; i++)
             {
                 int page = i;
-                var card = Put(panel, new Panel { BackColor = Surface }, (i - 1) % cols * cell, 58 + (i - 1) / cols * 117, cell - 12, 105);
-                Caption(card, labels[i], 15, 7, cell - 36, 25, 14, Muted, true);
-                Caption(card, Amount(i, data.Total(i, days)), 15, 32, cell - 36, 37, cell < 245 ? 18 : 22, Ink, true);
-                var go = ActionButton(card, "Open " + Ledger.Pages[i] + "   →", 10, 69, cell - 30, 30, () => OpenPage(page));
-                go.TextAlign = ContentAlignment.MiddleLeft; go.ForeColor = Accent;
+                Put(panel, new MetricTile(this, page, labels[i]), (i-1) % cols * cell, 48 + (i-1) / cols * 108, cell-12, 98);
             }
-            int y = 58 + 4 / cols * 117;
+            int y = 48 + 4 / cols * 108;
             var chart = Put(panel, new TrendChart(this, chartPage, days), 0, y, width, 248);
             Caption(chart, "Daily totals", 16, 10, width - 454, 33, 17, Ink, true);
             for (int i = 1; i <= 4; i++)
@@ -495,18 +765,38 @@ namespace ISmartDemo
                 ActionButton(chart, Ledger.Pages[i], width - 434 + (i - 1) * 106, 10, 102, 32,
                     delegate { chartPage = selected; Dashboard(); }, i == chartPage);
             }
-            y += 262;
+            y += 254;
             Caption(panel, "Needs attention   /   All demo records", 0, y, width, 36, 17, Ink, true);
             for (int i = 1; i <= 3; i++)
             {
                 int target = i;
                 string state = Ledger.States[i][1];
                 int count = data.Data[i].Count(row => row.Status == state);
-                var btn = ActionButton(panel, Ledger.Pages[i] + "    ·    " + state + "  (" + count + ")", 0, y + 40 + (i - 1) * 45,
-                    width, 39, delegate { OpenPage(target); filters[target].Text = state; });
-                btn.TextAlign = ContentAlignment.MiddleLeft;
+                int tileWidth = (width + 9) / 3;
+                var btn = ActionButton(panel, Ledger.Pages[i] + "   ·   " + state + "  (" + count + ")",
+                    (i-1)*tileWidth, y + 37, tileWidth-9, 39, delegate
+                    {
+                        OpenPage(target);
+                        filters[target].Clear();
+                        periods[target].SelectedIndex = 0;
+                        statuses[target].SelectedIndex = 2;
+                    });
+                btn.Font = Face(width < 850 ? 12 : 14, true);
             }
             panel.ResumeLayout(true);
+        }
+
+        private ComboBox[] periods = new ComboBox[5], statuses = new ComboBox[5];
+        private int[] rangeIndex = new int[5], statusIndex = new int[5], sortIndex = new int[5];
+
+        private ComboBox FilterBox(Panel parent, string label, int x, int width, string[] choices, int index)
+        {
+            var box = Put(parent, new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList,
+                FlatStyle = FlatStyle.Flat, BackColor = Surface, ForeColor = Ink, AccessibleName = label,
+                Font = Face(14) }, x, 60, width, 30);
+            box.Items.AddRange(choices);
+            box.SelectedIndex = index;
+            return box;
         }
 
         private void MakeTable(Panel parent, int page)
@@ -515,10 +805,23 @@ namespace ISmartDemo
             Caption(parent, Ledger.Pages[page], 0, 0, 300, 40, 25, Ink, true);
             var add = ActionButton(parent, "+   New entry", width - 151, 0, 150, 39, () => Edit(page, null), true);
             add.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            var query = Put(parent, new TextBox { Font = Face(17), BackColor = Surface, ForeColor = Ink,
-                AccessibleName = "Filter rows" }, 0, 58, 265, 32);
+            int field = Math.Min(282, Math.Max(120, width - 505));
+            var query = Put(parent, new TextBox { Font = Face(16), BackColor = Surface, ForeColor = Ink,
+                AccessibleName = "Filter rows" }, 0, 59, field, 32);
             filters[page] = query;
-            ActionButton(parent, "Clear", 273, 56, 76, 31, query.Clear);
+            var statusBox = statuses[page] = FilterBox(parent, "Status", field+8, 127,
+                new[] { "All statuses", Ledger.States[page][0], Ledger.States[page][1] }, statusIndex[page]);
+            var periodBox = periods[page] = FilterBox(parent, "Date range", field+143, 120,
+                new[] { "All dates", "Today", "Last 7 days", "Last 30 days" }, rangeIndex[page]);
+            var reset = ActionButton(parent, "Clear", field+271, 56, 66, 33, delegate
+            {
+                query.Clear(); statusBox.SelectedIndex = periodBox.SelectedIndex = 0;
+            });
+            parent.SizeChanged += delegate
+            {
+                int fit = Math.Max(92, Math.Min(282, parent.ClientSize.Width - 505));
+                query.Width = fit; statusBox.Left = fit+8; periodBox.Left = fit+143; reset.Left = fit+271;
+            };
             var edit = ActionButton(parent, "Edit selected", width - 151, 53, 150, 36, () => EditSelected(page));
             edit.Anchor = add.Anchor;
             var table = Put(parent, new DataGridView {
@@ -548,6 +851,16 @@ namespace ISmartDemo
             var count = Caption(parent, "", 0, table.Bottom + 3, width - 6, 35, 14, Muted);
             count.Anchor = AnchorStyles.Left | AnchorStyles.Bottom | AnchorStyles.Right;
             table.Tag = count;
+            table.AlternatingRowsDefaultCellStyle.BackColor = Paper;
+            table.ColumnHeadersDefaultCellStyle.Font = Face(13, true);
+            foreach (DataGridViewColumn column in table.Columns) column.SortMode = DataGridViewColumnSortMode.Automatic;
+            table.Sorted += delegate
+            {
+                if (table.SortedColumn != null)
+                    sortIndex[page] = (table.SortedColumn.Index + 1) * (table.SortOrder == SortOrder.Descending ? -1 : 1);
+            };
+            periodBox.SelectedIndexChanged += delegate { rangeIndex[page] = periodBox.SelectedIndex; Reload(page); };
+            statusBox.SelectedIndexChanged += delegate { statusIndex[page] = statusBox.SelectedIndex; Reload(page); };
             query.TextChanged += delegate { Reload(page); };
             if (remembered.ContainsKey(page)) query.Text = remembered[page];
             Reload(page);
@@ -557,9 +870,12 @@ namespace ISmartDemo
         {
             string term = filters[page].Text.Trim();
             var table = tables[page]; table.Rows.Clear();
+            int span = new[] { 0, 1, 7, 30 }[rangeIndex[page]];
             decimal sum = 0;
             foreach (var row in data.Data[page].OrderByDescending(r => r.Day).ThenByDescending(r => r.Id))
             {
+                if (span > 0 && row.Day < data.Today.AddDays(1 - span)) continue;
+                if (statusIndex[page] > 0 && row.Status != Ledger.States[page][statusIndex[page]-1]) continue;
                 string id = Ledger.Prefix[page] + "-" + row.Id.ToString("0000");
                 if ((id + " " + row.Name + " " + row.Status + " " + row.Day.ToString("dd MMM yyyy") + " " + row.Value)
                     .IndexOf(term, StringComparison.OrdinalIgnoreCase) < 0) continue;
@@ -568,6 +884,9 @@ namespace ISmartDemo
                 table.Rows.Add(gridRow);
                 sum += row.Value;
             }
+            int sort = sortIndex[page];
+            if (sort != 0) table.Sort(table.Columns[Math.Abs(sort)-1], sort < 0 ?
+                System.ComponentModel.ListSortDirection.Descending : System.ComponentModel.ListSortDirection.Ascending);
             ((Label)table.Tag).Text = table.Rows.Count + " records     /     Total   " + Amount(page, sum) + "     /     Demo data";
         }
 
@@ -615,7 +934,7 @@ namespace ISmartDemo
                     }
                     catch (ArgumentException ex) { MessageBox.Show(box, ex.Message, "Check entry"); }
                 }, true);
-                if (box.ShowDialog(this) == DialogResult.OK) { filters[page].Clear(); Reload(page); }
+                if (box.ShowDialog(this) == DialogResult.OK) { filters[page].Clear(); periods[page].SelectedIndex = statuses[page].SelectedIndex = 0; Reload(page); }
             }
         }
 
