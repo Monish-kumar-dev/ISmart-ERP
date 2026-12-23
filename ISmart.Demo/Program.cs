@@ -126,8 +126,43 @@ namespace ISmartDemo
         private Color Surface { get { return dark ? Color.FromArgb(29, 45, 66) : Color.White; } }
         private Color Ink { get { return dark ? Color.WhiteSmoke : Navy; } }
         private Color Muted { get { return dark ? Color.FromArgb(182, 201, 219) : Color.FromArgb(76, 97, 120); } }
-        private Color Accent { get { return !dark ? Jade : palette == 1 ? Color.LightSkyBlue : palette == 2 ? Color.Plum : Color.FromArgb(84, 222, 194); } }
-        private Color Hover { get { return dark ? Color.FromArgb(45, 70, 91) : palette == 1 ? Color.AliceBlue : palette == 2 ? Color.Lavender : Color.FromArgb(217, 242, 237); } }
+        // All custom-painted surfaces derive their colors from the active palette.
+        private static Color Blend(Color a, Color b, int percent)
+        {
+            int rest = 100 - percent;
+            return Color.FromArgb((a.R * rest + b.R * percent) / 100,
+                (a.G * rest + b.G * percent) / 100, (a.B * rest + b.B * percent) / 100);
+        }
+        private Color Deep { get { return Blend(Navy, Jade, 24); } }
+        private Color RailHover { get { return Blend(Deep, Jade, 52); } }
+        private Color Highlight { get { return Blend(Jade, Color.White, 68); } }
+        private Color Accent { get { return dark ? Highlight : Jade; } }
+        private Color Hover { get { return Blend(Surface, Accent, dark ? 14 : 10); } }
+        private Color ChartSelection { get { return dark ? Blend(Accent, Color.White, 70) : Blend(Jade, Navy, 55); } }
+
+        private sealed class MenuColors : ProfessionalColorTable
+        {
+            private readonly Desk app;
+            internal MenuColors(Desk owner) { app = owner; }
+            public override Color ToolStripDropDownBackground { get { return app.Surface; } }
+            public override Color ImageMarginGradientBegin { get { return app.Surface; } }
+            public override Color ImageMarginGradientMiddle { get { return app.Surface; } }
+            public override Color ImageMarginGradientEnd { get { return app.Surface; } }
+            public override Color MenuBorder { get { return app.Accent; } }
+            public override Color MenuItemBorder { get { return app.Accent; } }
+            public override Color MenuItemSelected { get { return app.Hover; } }
+            public override Color CheckBackground { get { return app.Hover; } }
+            public override Color CheckSelectedBackground { get { return app.Hover; } }
+        }
+
+        private ContextMenuStrip CreateThemeMenu()
+        {
+            var menu = new ContextMenuStrip { BackColor = Surface, ForeColor = Ink,
+                Renderer = new ToolStripProfessionalRenderer(new MenuColors(this)) };
+            menu.ItemAdded += delegate(object sender, ToolStripItemEventArgs e) { e.Item.ForeColor = Ink; };
+            return menu;
+        }
+
         private static readonly CultureInfo India = CultureInfo.GetCultureInfo("en-IN");
         private static Font Face(float size, bool bold = false)
         {
@@ -136,7 +171,7 @@ namespace ISmartDemo
 
         internal Desk()
         {
-            Text = "ISmart ERP   /   Offline demo V7";
+            Text = "ISmart ERP   /   Offline demo V7.1";
             StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.None;
             MinimumSize = new Size(900, 620);
@@ -203,13 +238,13 @@ namespace ISmartDemo
                     g.FillRectangle(bg, ClientRectangle);
                 float t = time.IsRunning ? (float)Math.Min(1, time.ElapsedMilliseconds / 1450d) : 1f;
                 float shift = (1 - t) * (1 - t) * 95;
-                using (var line = new Pen(Color.FromArgb(76, 175, 237, 255), 1.3f))
+                using (var line = new Pen(Color.FromArgb(76, Blend(tint, Color.White, 70)), 1.3f))
                     for (int i = 0; i < 22; i++)
                         g.DrawBezier(line, -10, 306 + i*6, 132, 420 - i*6 + shift, 197, 220 + i*11, 360, 280 + i*6);
                 for (int i = 0; i < 3; i++)
                 {
                     int y = 48 + i * 9 - (int)(shift * (3 - i) / 6);
-                    using (var brush = new SolidBrush(Color.FromArgb(255 - i * 54, 189, 255, 242)))
+                    using (var brush = new SolidBrush(Color.FromArgb(255 - i * 54, Blend(tint, Color.White, 82))))
                         g.FillPolygon(brush, new[] { new Point(32,y), new Point(49,y-7), new Point(66,y), new Point(49,y+7) });
                 }
             }
@@ -225,7 +260,7 @@ namespace ISmartDemo
 
         private void ShowTools()
         {
-            var menu = new ContextMenuStrip();
+            var menu = CreateThemeMenu();
             menu.Items.Add("Save demo snapshot…", null, delegate { SaveDemo(); });
             menu.Items.Add(new ToolStripSeparator());
             string[] colors = { "Teal", "Blue", "Violet" };
@@ -404,7 +439,7 @@ namespace ISmartDemo
             var left = Put(box, new WelcomeArt(Jade), 0, 0, 344, 416);
             Caption(left, "ISmart   /   ERP", 77, 38, 242, 36, 20, Color.White, true);
             Caption(left, "Manufacturing\nworkspace", 30, 119, 305, 100, 34, Color.White, true);
-            Caption(left, "OFFLINE DEMO     /     V7", 34, 226, 277, 28, 13, Color.White, true);
+            Caption(left, "OFFLINE DEMO     /     V7.1", 34, 226, 277, 28, 13, Color.White, true);
             Caption(box, "Welcome back", 386, 46, 350, 50, 30, Ink, true);
             Caption(box, "DEMO PROFILE", 387, 128, 335, 22, 12, Muted, true);
             Caption(box, "Operations manager", 387, 153, 340, 34, 19, Ink, true);
@@ -432,13 +467,13 @@ namespace ISmartDemo
             views.Clear(); filters.Clear(); tables.Clear(); nav.Clear();
             BackColor = Paper;
             int width = collapsed ? 76 : 198;
-            rail = Put(this, new Panel { BackColor = Navy }, 0, 0, width, ClientSize.Height);
+            rail = Put(this, new Panel { BackColor = Deep }, 0, 0, width, ClientSize.Height);
             rail.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left;
             var menu = ActionButton(rail, collapsed ? "☰" : "☰    ISmart ERP", 10, 18, width - 20, 45,
                 delegate { collapsed = !collapsed; Build(); });
-            menu.BackColor = Navy; menu.ForeColor = Color.White; menu.FlatAppearance.MouseOverBackColor = Jade;
+            menu.BackColor = Deep; menu.ForeColor = Color.White; menu.FlatAppearance.MouseOverBackColor = Jade;
             menu.AccessibleName = "Toggle sidebar";
-            Caption(rail, collapsed ? "DEMO" : "OFFLINE DEMO", 18, 78, width - 22, 24, 12, Color.Turquoise, true);
+            Caption(rail, collapsed ? "DEMO" : "OFFLINE DEMO", 18, 78, width - 22, 24, 12, Highlight, true);
             MakeNavigation(width);
             var signout = ActionButton(rail, collapsed ? "Out" : "Sign out", 10, rail.Height - 64, width - 20, 40, delegate
             {
@@ -502,7 +537,7 @@ namespace ISmartDemo
             foreach (var pair in views) pair.Value.Visible = pair.Key == page;
             views[page].BringToFront();
             if (page == 0) Dashboard();
-            for (int i = 0; i < nav.Count; i++) nav[i].BackColor = (i == 0 ? active == 0 : active >= FirstScreen && Modules[i - 1] == ScreenInfo(active)[0]) ? Jade : Navy;
+            for (int i = 0; i < nav.Count; i++) nav[i].BackColor = (i == 0 ? active == 0 : active >= FirstScreen && Modules[i - 1] == ScreenInfo(active)[0]) ? Jade : Deep;
             strip.SuspendLayout();
             ClearControls(strip);
             Button current = null;
@@ -658,7 +693,7 @@ namespace ISmartDemo
                         int center = (int)(18 + (i + .5f) * step);
                         int barWidth = Math.Min(72, (int)(step * .68f));
                         bool selected = i == hot || i == pinned;
-                        Color color = selected ? (app.dark ? Color.LightSkyBlue : Color.FromArgb(40, 99, 196)) : app.Accent;
+                        Color color = selected ? app.ChartSelection : app.Accent;
                         if (h > 0)
                         {
                             var rect = new Rectangle(center - barWidth / 2, 177 - h, barWidth, h);
@@ -713,8 +748,7 @@ namespace ISmartDemo
                 var g = e.Graphics;
                 g.Clear(app.Paper);
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                var color = page == 1 ? app.Accent : page == 2 ? (app.dark ? Color.LightSkyBlue : Color.RoyalBlue) :
-                    page == 3 ? (app.dark ? Color.Plum : Color.DarkOrchid) : (app.dark ? Color.Khaki : Color.SaddleBrown);
+                var color = app.Accent;
                 using (var path = ScreenBrowser.Round(new Rectangle(1,1,Width-3,Height-3), 13))
                 using (var bg = new SolidBrush(hot ? app.Hover : app.Surface))
                 using (var edge = new Pen(Focused || hot ? color : Color.FromArgb(42, app.Muted), Focused ? 2 : 1))
@@ -835,8 +869,8 @@ namespace ISmartDemo
             table.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
             table.DefaultCellStyle.BackColor = Surface; table.DefaultCellStyle.ForeColor = Ink;
             table.DefaultCellStyle.SelectionBackColor = Jade; table.DefaultCellStyle.SelectionForeColor = Color.White;
-            table.ColumnHeadersDefaultCellStyle.BackColor = Navy; table.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
-            table.ColumnHeadersDefaultCellStyle.SelectionBackColor = Navy;
+            table.ColumnHeadersDefaultCellStyle.BackColor = Deep; table.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
+            table.ColumnHeadersDefaultCellStyle.SelectionBackColor = Deep;
             table.RowTemplate.Height = 36;
             table.Columns.Add("Ref", "Reference"); table.Columns.Add("Date", "Date");
             table.Columns.Add("Subject", Ledger.Subject[page]); table.Columns.Add("Value", Ledger.Measure[page]);
