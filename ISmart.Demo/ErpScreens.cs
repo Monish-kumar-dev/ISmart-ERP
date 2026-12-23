@@ -73,7 +73,7 @@ namespace ISmartDemo
                         Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                 };
                 b.ForeColor = Color.White;
-                b.FlatAppearance.MouseOverBackColor = Color.FromArgb(35, 75, 97);
+                b.FlatAppearance.MouseOverBackColor = RailHover;
                 nav.Add(b);
             }
         }
@@ -150,7 +150,7 @@ namespace ISmartDemo
             browser.BringToFront();
             browser.FocusSearch();
             for (int i = 0; i < nav.Count; i++)
-                nav[i].BackColor = i > 0 && Modules[i - 1] == module ? Jade : Navy;
+                nav[i].BackColor = i > 0 && Modules[i - 1] == module ? Jade : Deep;
         }
 
         private void DismissBrowser()
@@ -216,7 +216,7 @@ namespace ISmartDemo
                 locate.ForeColor = app.Accent;
                 back = owner.ActionButton(this, "×", 0, 0, 32, 32, () => app.OpenPage(app.active));
                 back.AccessibleName = "Return to current tab";
-                back.Font = Face(20); back.BackColor = Color.FromArgb(34, 72, 90);
+                back.Font = Face(20); back.BackColor = app.Deep;
                 back.ForeColor = Color.White; back.FlatAppearance.MouseOverBackColor = app.Jade;
                 for (int i = 0; i < categories.Length; i++)
                 {
@@ -362,24 +362,30 @@ namespace ISmartDemo
                 g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 var banner = new Rectangle(0, 0, Width - 1, 89);
                 using (var path = Round(banner, 14))
-                using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(banner, Navy, Color.FromArgb(0, 100, 97), 15f))
+                using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(banner, app.Deep, app.Jade, 15f))
                 {
                     g.FillPath(fill, path);
                     var state = g.Save();
                     g.SetClip(path);
-                    using (var pen = new Pen(Color.FromArgb(32, 133, 235, 212), 1))
+                    using (var pen = new Pen(Color.FromArgb(32, app.Highlight), 1))
                         for (int i = 0; i < 12; i++) g.DrawEllipse(pen, Width / 3 - 55 + i * 9, 7 + i * 3, 220, 154);
                     g.Restore(state);
                 }
                 using (var font = Face(11, true))
-                    TextRenderer.DrawText(g, "ISmart    /    SCREEN DIRECTORY", font, new Point(21, 14), Color.FromArgb(147, 231, 215));
+                    TextRenderer.DrawText(g, "ISmart    /    SCREEN DIRECTORY", font, new Point(21, 14), app.Highlight);
                 var rect = new Rectangle(query.Left - 40, 22, query.Width + 80, 46);
                 using (var shape = Round(rect, 10))
                 using (var brush = new SolidBrush(app.Surface))
-                using (var edge = new Pen(query.Focused ? Color.FromArgb(104, 219, 192) : app.Surface, 2))
+                using (var edge = new Pen(query.Focused ? app.Highlight : app.Surface, 2))
                 using (var pen = new Pen(app.Muted, 2))
                 {
-                    g.FillPath(brush, shape); g.DrawPath(edge, shape);
+                    g.FillPath(brush, shape);
+                    if (query.Focused)
+                    {
+                        using (var ring = new Pen(app.Highlight, 5)) g.DrawPath(ring, shape);
+                        edge.Color = app.Accent;
+                    }
+                    g.DrawPath(edge, shape);
                     g.DrawEllipse(pen, rect.X + 14, 37, 12, 12);
                     g.DrawLine(pen, rect.X + 25, 48, rect.X + 31, 54);
                 }
@@ -568,9 +574,7 @@ namespace ISmartDemo
                     string type = host.Kind(id);
                     bool favorite = app.favorites.Contains(id), selected = i == (hot >= 0 ? hot : selection);
                     var r = BoundsAt(i);
-                    Color color = type == "Masters" ? (app.dark ? Color.LightSkyBlue : Color.FromArgb(38, 92, 181)) :
-                        type == "Reports" ? (app.dark ? Color.Plum : Color.FromArgb(112, 70, 173)) :
-                        type == "Samples" ? (app.dark ? Color.Khaki : Color.FromArgb(158, 82, 9)) : app.Accent;
+                    Color color = app.Accent;
                     using (var shape = Round(r, 11))
                     using (var bg = new SolidBrush(i == hot ? app.Hover : app.Surface))
                     using (var edge = new Pen(selected ? app.Accent : app.dark ? Color.FromArgb(50, 72, 96) : Color.FromArgb(216, 226, 235), selected ? 2f : 1f))
@@ -830,7 +834,7 @@ namespace ISmartDemo
                         var table = new DataGridView { AllowUserToAddRows = false, AllowUserToDeleteRows = false,
                             RowHeadersVisible = false, ReadOnly = true, BackgroundColor = Surface, BorderStyle = BorderStyle.FixedSingle,
                             EnableHeadersVisualStyles = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect };
-                        table.ColumnHeadersDefaultCellStyle.BackColor = Navy;
+                        table.ColumnHeadersDefaultCellStyle.BackColor = table.ColumnHeadersDefaultCellStyle.SelectionBackColor = Deep;
                         table.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
                         table.DefaultCellStyle.BackColor = Surface; table.DefaultCellStyle.ForeColor = Ink;
                         table.DefaultCellStyle.SelectionBackColor = Jade; table.DefaultCellStyle.SelectionForeColor = Color.White;
@@ -952,8 +956,8 @@ namespace ISmartDemo
                     ColumnHeadersHeight = 35, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill
                 };
                 grid.RowTemplate.Height = 40;
-                grid.ColumnHeadersDefaultCellStyle.BackColor = Navy;
-                grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = Navy;
+                grid.ColumnHeadersDefaultCellStyle.BackColor = app.Deep;
+                grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = app.Deep;
                 grid.ColumnHeadersDefaultCellStyle.ForeColor = grid.ColumnHeadersDefaultCellStyle.SelectionForeColor = Color.White;
                 grid.ColumnHeadersDefaultCellStyle.Font = Face(13, true);
                 grid.ColumnHeadersDefaultCellStyle.Padding = new Padding(9, 0, 0, 0);
@@ -1137,12 +1141,12 @@ namespace ISmartDemo
                     var rect = new Rectangle(0, 0, Width - 1, Height - 1);
                     g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                     using (var path = ScreenBrowser.Round(rect, 14))
-                    using (var paint = new System.Drawing.Drawing2D.LinearGradientBrush(rect, Navy, app.Jade, 8f))
+                    using (var paint = new System.Drawing.Drawing2D.LinearGradientBrush(rect, app.Deep, app.Jade, 8f))
                     {
                         g.FillPath(paint, path);
                         var state = g.Save();
                         g.SetClip(path);
-                        using (var pen = new Pen(Color.FromArgb(44, 147, 247, 222), 1.3f))
+                        using (var pen = new Pen(Color.FromArgb(44, app.Highlight), 1.3f))
                         {
                             int center = Width * 55 / 100;
                             for (int i = 0; i < 15; i++)
@@ -1160,8 +1164,8 @@ namespace ISmartDemo
                     PaintGradient(g);
                     int top = Height / 2 - 23;
                     using (var tile = ScreenBrowser.Round(new Rectangle(20, top, 46, 46), 13))
-                    using (var soft = new SolidBrush(Color.FromArgb(35, 126, 245, 222)))
-                    using (var pen = new Pen(Color.FromArgb(135, 241, 218), 1.8f))
+                    using (var soft = new SolidBrush(Color.FromArgb(35, app.Highlight)))
+                    using (var pen = new Pen(app.Highlight, 1.8f))
                     {
                         g.FillPath(soft, tile);
                         var transform = g.Save();
@@ -1173,7 +1177,7 @@ namespace ISmartDemo
                     using (var small = Face(11, true))
                     using (var large = Face(24, true))
                     {
-                        TextRenderer.DrawText(g, "MARKETING   /   MASTERS", small, new Point(81, top), Color.FromArgb(157, 231, 220));
+                        TextRenderer.DrawText(g, "MARKETING   /   MASTERS", small, new Point(81, top), app.Highlight);
                         TextRenderer.DrawText(g, "UOM Master", large, new Point(79, top + 14), Color.White);
                     }
                 }
@@ -1550,7 +1554,7 @@ namespace ISmartDemo
 
             private void OpenExport()
             {
-                var menu = new ContextMenuStrip();
+                var menu = app.CreateThemeMenu();
                 menu.Items.Add("Excel workbook (.xml)", null, delegate { ExportExcel(); });
                 menu.Items.Add("CSV (.csv)", null, delegate { ExportRows(); });
                 menu.Items.Add("Print / Save as PDF", null, delegate { PrintRows(); });
