@@ -31,6 +31,7 @@ namespace ISmartDemo
             unitHistory.Clear();
             units.Clear();
             units.Add("KG", "Kilogram"); units.Add("NOS", "Numbers"); units.Add("MTR", "Metre");
+            SeedParts();
             if (sourceRoot != null) return;
             foreach (string start in new[] { Environment.CurrentDirectory, AppDomain.CurrentDomain.BaseDirectory })
             {
@@ -87,6 +88,7 @@ namespace ISmartDemo
         {
             string title = info[2].ToUpperInvariant();
             string text = String.Join(" ", info);
+            if (info[4] == "20") text += " item master part master";
             if (title == "UOM") text += " unit of measure measurement units";
             if (title.Contains("GRN")) text += " goods receipt note goods received note";
             if (title.Contains("PURCHASE ORDER")) text += " PO";
@@ -115,6 +117,8 @@ namespace ISmartDemo
         internal static void TestWorkspace()
         {
             if (Index.Any(row => row.Length < 5)) throw new Exception("Incomplete catalog entry");
+            string[] item = Index.Single(row => row[4] == "20");
+            if (item[2] != "Item Details" || !SearchText(item).Contains("item master")) throw new Exception("Item alias");
             string[] unit = Index.Single(row => row[4] == "5");
             if (!SearchText(unit).Contains("unit of measure")) throw new Exception("UOM alias");
             var history = new List<int>();
@@ -330,7 +334,10 @@ namespace ISmartDemo
                 if (group == 5) results.AddRange(filtered.OrderBy(id => app.recentScreens.IndexOf(id)));
                 else if (group == 7) results.AddRange(filtered.OrderBy(id => app.tabs.IndexOf(id)));
                 else if (group == 8) results.AddRange(filtered.OrderBy(id => app.closedTabs.IndexOf(id)));
-                else results.AddRange(filtered.OrderByDescending(id => String.Equals(NameOf(id), phrase, StringComparison.OrdinalIgnoreCase))
+                else results.AddRange(filtered.OrderByDescending(id => String.Equals(NameOf(id), phrase, StringComparison.OrdinalIgnoreCase)
+                    || (id >= FirstScreen && ScreenInfo(id)[4] == "20" &&
+                        (String.Equals(phrase, "Item Master", StringComparison.OrdinalIgnoreCase) ||
+                         String.Equals(phrase, "Part Master", StringComparison.OrdinalIgnoreCase))))
                     .ThenByDescending(id => terms.Length > 0 &&
                     NameOf(id).StartsWith(phrase, StringComparison.OrdinalIgnoreCase))
                     .ThenByDescending(id => app.favorites.Contains(id))
@@ -749,6 +756,8 @@ namespace ISmartDemo
         {
             foreach (var view in views.Where(v => v.Key >= FirstScreen && (onlyPage < 0 || v.Key == onlyPage)))
             {
+                var itemPage = view.Value.Controls.OfType<ItemPage>().FirstOrDefault();
+                if (itemPage != null) { snapshots[view.Key] = itemPage.Draft(); continue; }
                 var master = view.Value.Controls.OfType<UnitMaster>().FirstOrDefault();
                 if (master != null) { snapshots[view.Key] = master.Draft(); continue; }
                 var values = new Dictionary<string,string>();
@@ -763,10 +772,17 @@ namespace ISmartDemo
             }
         }
 
-        private void MakeScreen(Panel parent, int page)
+        private void MakeScreen(Panel parent, int page, bool original = false)
         {
             string[] info = ScreenInfo(page);
             int fallback = Int32.Parse(info[4]);
+            if (fallback == 20 && !original)
+            {
+                Dictionary<string,string> saved;
+                snapshots.TryGetValue(page, out saved);
+                parent.Controls.Add(new ItemPage(this, page, saved));
+                return;
+            }
             if (fallback == 5)
             {
                 Dictionary<string,string> draft;
@@ -785,7 +801,7 @@ namespace ISmartDemo
             if ((rows == null || rows.Length == 0) && fallback > 0) rows = ErpCatalog.Layout(fallback);
             int width = Math.Max(560, body.Width - 24);
             Caption(parent, info[0] + "   /   " + info[2], 0, 0, width - 178, 38, 20, Ink, true);
-            ActionButton(parent, "Other screens", width - 155, 0, 155, 35, () => Browse(info[0]));
+            if (!original) ActionButton(parent, "Other screens", width - 155, 0, 155, 35, () => Browse(info[0]));
             string note = "Layout preview   /   Draft fields only. Database, posting and printing actions are disabled.";
             Caption(parent, note, 0, 40, width, 32, 13, Muted);
             if (rows == null || rows.Length == 0)
@@ -863,7 +879,7 @@ namespace ISmartDemo
             canvas.Size = new Size(right, bottom);
             canvas.ResumeLayout(true);
             if (controls.Count == 1) Caption(canvas, "This form uses controls unavailable in the offline viewer.", 18, 12, width - 42, 58, 15, Muted);
-            if (snapshots.ContainsKey(page))
+            if (!original && snapshots.ContainsKey(page))
                 foreach (var entry in snapshots[page])
                 {
                     Control c;
@@ -1708,6 +1724,7 @@ namespace ISmartDemo
 
             private void DeleteUnit(string key)
             {
+                if (app.UnitInUse(key)) { Notify("Used by Item Details. Change the item units first.", true); return; }
                 if (MessageBox.Show(app, "Delete " + key + " (" + app.units[key] + ") from this demo?", "Delete unit",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
                 if (editing == key && !CanDiscard()) return;
@@ -1720,6 +1737,7 @@ namespace ISmartDemo
             {
                 if (app.unitHistory.Count == 0) return;
                 var item = app.unitHistory.Peek();
+                if (item.Value == null && app.UnitInUse(item.Key)) { Notify("This unit is used by Item Details.", true); return; }
                 if (editing == item.Key)
                 {
                     if (!CanDiscard()) return;
