@@ -41,19 +41,37 @@ namespace ISmartDemo
             }
         }
 
+        private static readonly string[] ModuleIcons = {
+            "\uE80F", "\uE789", "\uE7BF", "\uE8B7", "\uE90F", "\uE73E", "\uE716",
+            "\uE8C7", "\uE8A5", "\uE90F", "\uE713", "\uE8EF", "\uE8F1", "\uE710",
+            "\uE721", "\uE77B", "\uE9D5", "\uE8A1", "\uE9D2", "\uE9F9"
+        };
+
         private void MakeNavigation(int width)
         {
             var list = Put(rail, new Panel { AutoScroll = true }, 0, 109, width, rail.Height - 185);
             list.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left;
+            var hints = new ToolTip();
+            var symbols = new Font("Segoe MDL2 Assets", 16, FontStyle.Regular, GraphicsUnit.Pixel);
+            list.Disposed += delegate { hints.Dispose(); symbols.Dispose(); };
             for (int i = 0; i <= Modules.Length; i++)
             {
                 string name = i == 0 ? "Overview" : Modules[i - 1];
                 int item = i;
-                var b = ActionButton(list, collapsed ? name.Substring(0, 2) : "   " + name,
+                var b = ActionButton(list, collapsed ? "" : name,
                     6, i * 41, width - SystemInformation.VerticalScrollBarWidth - 13, 37,
                     delegate { if (item == 0) OpenPage(0); else Browse(name); });
                 b.TextAlign = collapsed ? ContentAlignment.MiddleCenter : ContentAlignment.MiddleLeft;
                 b.AccessibleName = name;
+                hints.SetToolTip(b, name);
+                b.Font = Face(13, true);
+                if (!collapsed) b.Padding = new Padding(31, 0, 0, 0);
+                b.Paint += delegate(object sender, PaintEventArgs e)
+                {
+                    TextRenderer.DrawText(e.Graphics, ModuleIcons[item], symbols,
+                        new Rectangle(collapsed ? 0 : 3, 0, collapsed ? b.Width : 28, b.Height),
+                        Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                };
                 b.ForeColor = Color.White;
                 b.FlatAppearance.MouseOverBackColor = Color.FromArgb(35, 75, 97);
                 nav.Add(b);
@@ -199,7 +217,7 @@ namespace ISmartDemo
                 back = owner.ActionButton(this, "×", 0, 0, 32, 32, () => app.OpenPage(app.active));
                 back.AccessibleName = "Return to current tab";
                 back.Font = Face(20); back.BackColor = Color.FromArgb(34, 72, 90);
-                back.ForeColor = Color.White; back.FlatAppearance.MouseOverBackColor = Jade;
+                back.ForeColor = Color.White; back.FlatAppearance.MouseOverBackColor = app.Jade;
                 for (int i = 0; i < categories.Length; i++)
                 {
                     int target = i;
@@ -323,9 +341,9 @@ namespace ISmartDemo
                 for (int i = 0; i < sections.Count; i++)
                 {
                     var b = sections[i];
-                    b.BackColor = i == group ? Jade : app.Surface;
+                    b.BackColor = i == group ? app.Jade : app.Surface;
                     b.ForeColor = i == group ? Color.White : app.Muted;
-                    b.FlatAppearance.MouseOverBackColor = i == group ? Color.FromArgb(0, 88, 78) : app.Hover;
+                    b.FlatAppearance.MouseOverBackColor = i == group ? ControlPaint.Dark(app.Jade, .15f) : app.Hover;
                 }
                 int missing = results.Count(id => !available.Contains(id));
                 count.Text = group == 7 ? results.Count + " open   ·   Select a tab to switch" :
@@ -1119,7 +1137,7 @@ namespace ISmartDemo
                     var rect = new Rectangle(0, 0, Width - 1, Height - 1);
                     g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                     using (var path = ScreenBrowser.Round(rect, 14))
-                    using (var paint = new System.Drawing.Drawing2D.LinearGradientBrush(rect, Navy, Color.FromArgb(0, 106, 99), 8f))
+                    using (var paint = new System.Drawing.Drawing2D.LinearGradientBrush(rect, Navy, app.Jade, 8f))
                     {
                         g.FillPath(paint, path);
                         var state = g.Save();
@@ -1267,7 +1285,7 @@ namespace ISmartDemo
                 motion.Stop(); invalid = false;
                 message.Left = 18;
                 message.ForeColor = app.Muted;
-                message.Text = editing == null ? "Both fields are required. Demo entries reset at sign-out." : "Editing " + editing + "   /   The code stays fixed.";
+                message.Text = editing == null ? "Both fields are required. Use Tools to save a snapshot." : "Editing " + editing + "   /   The code stays fixed.";
                 message.BackColor = app.Surface;
                 savedCode = null;
                 grid.Invalidate();
@@ -1404,7 +1422,7 @@ namespace ISmartDemo
                         finally { g.Restore(state); }
                     }
                     g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    Color start = primary ? Jade : app.Surface, end = primary ? Color.FromArgb(0, 77, 74) : app.Hover;
+                    Color start = primary ? app.Jade : app.Surface, end = primary ? ControlPaint.Dark(app.Jade, .2f) : app.Hover;
                     int n = Enabled ? level : 0;
                     Color fill = Color.FromArgb((start.R * (7 - n) + end.R * n) / 7,
                         (start.G * (7 - n) + end.G * n) / 7, (start.B * (7 - n) + end.B * n) / 7);
@@ -1419,7 +1437,7 @@ namespace ISmartDemo
                     Glyph(g, icon, 12, (Height - 16) / 2, ink);
                     TextRenderer.DrawText(g, Text, Font, new Rectangle(32, 0, Width - 34, Height), ink,
                         TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
-                    if (Focused && primary) ControlPaint.DrawFocusRectangle(g, new Rectangle(5, 5, Width - 10, Height - 10), Color.White, Jade);
+                    if (Focused && primary) ControlPaint.DrawFocusRectangle(g, new Rectangle(5, 5, Width - 10, Height - 10), Color.White, app.Jade);
                 }
 
                 protected override void Dispose(bool disposing)
