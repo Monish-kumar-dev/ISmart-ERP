@@ -171,7 +171,7 @@ namespace ISmartDemo
 
         internal Desk()
         {
-            Text = "ISmart ERP   /   Offline demo V7.1";
+            Text = "ISmart ERP   /   Offline demo V8";
             StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.None;
             MinimumSize = new Size(900, 620);
@@ -275,12 +275,12 @@ namespace ISmartDemo
             menu.Show(toolsButton, new Point(0, toolsButton.Height));
         }
 
-        private static XmlDocument Snapshot(Ledger ledger, IDictionary<string,string> values, int color, bool night)
+        private static XmlDocument Snapshot(Ledger ledger, IDictionary<string,string> values, List<Part> items, int color, bool night)
         {
             var doc = new XmlDocument();
             var root = doc.CreateElement("ISmartDemo");
             doc.AppendChild(root);
-            root.SetAttribute("version", "7");
+            root.SetAttribute("version", "8");
             root.SetAttribute("palette", XmlConvert.ToString(color));
             root.SetAttribute("dark", XmlConvert.ToString(night));
             foreach (var pair in values)
@@ -301,10 +301,11 @@ namespace ISmartDemo
                     row.InnerText = r.Name;
                     root.AppendChild(row);
                 }
+            WriteParts(root, items);
             return doc;
         }
 
-        private static Ledger ReadSnapshot(Stream stream, IDictionary<string,string> values, out int color, out bool night)
+        private static Ledger ReadSnapshot(Stream stream, IDictionary<string,string> values, List<Part> items, out int color, out bool night)
         {
             var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
                 MaxCharactersInDocument = 8000000, IgnoreComments = true, IgnoreWhitespace = true };
@@ -314,8 +315,8 @@ namespace ISmartDemo
             using (var reader = XmlReader.Create(stream, settings))
             {
                 reader.MoveToContent();
-                if (reader.Name != "ISmartDemo" || reader["version"] != "7" || reader.IsEmptyElement)
-                    throw new InvalidDataException("Choose an ISmart V7 demo snapshot.");
+                if (reader.Name != "ISmartDemo" || (reader["version"] != "7" && reader["version"] != "8") || reader.IsEmptyElement)
+                    throw new InvalidDataException("Choose an ISmart V7 or V8 demo snapshot.");
                 color = XmlConvert.ToInt32(reader["palette"]);
                 night = XmlConvert.ToBoolean(reader["dark"]);
                 if (color < 0 || color > 2) throw new InvalidDataException("Unknown accent.");
@@ -330,6 +331,7 @@ namespace ISmartDemo
                             values.ContainsKey(key) || !names.Add(value)) throw new InvalidDataException("Invalid or duplicate unit.");
                         values.Add(key, value);
                     }
+                    else if (reader.Name == "item") ReadPart(reader, items, values.Keys);
                     else if (reader.Name == "row")
                     {
                         int page = XmlConvert.ToInt32(reader["page"]);
@@ -355,17 +357,17 @@ namespace ISmartDemo
         {
             using (var dialog = new SaveFileDialog { Filter = DemoFilter, DefaultExt = "ismart",
                 FileName = "ISmart-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".ismart",
-                Title = "Save registers, units and colors • Fictional data only" })
+                Title = "Save registers, items, units and colors • Fictional data only" })
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
                 try
                 {
                     using (var buffer = new MemoryStream())
                     {
-                        Snapshot(data, units, palette, dark).Save(buffer);
+                        Snapshot(data, units, parts, palette, dark).Save(buffer);
                         buffer.Position = 0;
                         int testColor; bool testDark;
-                        ReadSnapshot(buffer, new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase), out testColor, out testDark);
+                        ReadSnapshot(buffer, new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase), new List<Part>(), out testColor, out testDark);
                         string path = dialog.FileName;
                         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                         try
@@ -376,7 +378,7 @@ namespace ISmartDemo
                         }
                         finally { if (File.Exists(temp)) File.Delete(temp); }
                     }
-                    MessageBox.Show(this, "Saved the four registers, UOM and colors. Drafts are excluded.\nOpen saved demo on the welcome screen to resume.", "ISmart");
+                    MessageBox.Show(this, "Saved the four registers, Item Details, UOM and colors. Drafts are excluded.\nOpen saved demo on the welcome screen to resume.", "ISmart");
                 }
                 catch (Exception ex) { MessageBox.Show(this, ex.Message, "Could not save snapshot"); }
             }
@@ -388,16 +390,17 @@ namespace ISmartDemo
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
                 var values = new SortedDictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+                var imported = new List<Part>();
                 int color; bool night; Ledger restored;
                 try
                 {
                     using (var stream = File.OpenRead(dialog.FileName))
-                        restored = ReadSnapshot(stream, values, out color, out night);
+                        restored = ReadSnapshot(stream, values, imported, out color, out night);
                 }
                 catch (Exception ex) { MessageBox.Show(this, ex.Message, "Could not open snapshot"); return; }
                 units.Clear();
                 foreach (var pair in values) units.Add(pair.Key, pair.Value);
-                palette = color; dark = night; data = restored;
+                parts = imported; palette = color; dark = night; data = restored;
                 AcceptButton = null; tabs.Add(0); Build();
             }
         }
@@ -409,11 +412,27 @@ namespace ISmartDemo
             var source = new Dictionary<string,string> { { "PC", "Piece" } };
             using (var buffer = new MemoryStream())
             {
-                Snapshot(ledger, source, 2, true).Save(buffer);
+                var sample = Part.Example("RM-8", "Sheet & plate", "PC");
+                sample["Material"] = "Metal"; sample["Shape"] = "Sheet/Plate/Flat";
+                sample["Thickness"] = "2"; sample["Width"] = "1000"; sample["Length"] = "2000"; sample["Density"] = "7.85";
+                decimal kg;
+                if (sample.Calculate() != null || !Part.Number(sample["Weight"],out kg) || kg != 31.4m)
+                    throw new Exception("Sheet weight");
+                var items = new List<Part>();
+                Snapshot(ledger, source, new List<Part> { sample }, 2, true).Save(buffer);
                 buffer.Position = 0;
                 int color; bool night;
                 var restored = new Dictionary<string,string>();
-                var check = ReadSnapshot(buffer, restored, out color, out night);
+                var check = ReadSnapshot(buffer, restored, items, out color, out night);
+                if (items.Count != 1 || Part.KeysList.Any(k => items[0][k] != sample[k])) throw new Exception("Item snapshot");
+                sample["Shape"] = "Solid Round"; sample["Width"] = "20"; sample["Length"] = "1000";
+                if (sample.Calculate() != null || !Part.Number(sample["Weight"],out kg) || kg != 2.4649m)
+                    throw new Exception("Round weight");
+                string bad;
+                sample["Hsn"] = "";
+                if (sample.Validate(source.Keys, out bad) == null || bad != "Hsn") throw new Exception("Item HSN check");
+                sample["Hsn"] = "7208"; sample["Purchase"] = "Missing";
+                if (sample.Validate(source.Keys, out bad) == null || bad != "Purchase") throw new Exception("Item UOM check");
                 if (color != 2 || !night || restored["PC"] != "Piece" || check.Data[1].Last().Name != "Tools & Parts")
                     throw new Exception("Snapshot test");
                 for (int i = 1; i <= 4; i++)
@@ -439,7 +458,7 @@ namespace ISmartDemo
             var left = Put(box, new WelcomeArt(Jade), 0, 0, 344, 416);
             Caption(left, "ISmart   /   ERP", 77, 38, 242, 36, 20, Color.White, true);
             Caption(left, "Manufacturing\nworkspace", 30, 119, 305, 100, 34, Color.White, true);
-            Caption(left, "OFFLINE DEMO     /     V7.1", 34, 226, 277, 28, 13, Color.White, true);
+            Caption(left, "OFFLINE DEMO     /     V8", 34, 226, 277, 28, 13, Color.White, true);
             Caption(box, "Welcome back", 386, 46, 350, 50, 30, Ink, true);
             Caption(box, "DEMO PROFILE", 387, 128, 335, 22, 12, Muted, true);
             Caption(box, "Operations manager", 387, 153, 340, 34, 19, Ink, true);
