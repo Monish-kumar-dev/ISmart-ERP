@@ -1,4 +1,4 @@
-# ISmart offline demo V7
+# ISmart offline demo V8
 
 Open this folder on Windows. Double-click **Run-Demo.cmd** or type `.\Run-Demo.cmd` in VS Code PowerShell. The launcher first checks for the Windows .NET Framework C# compiler, then falls back to the .NET 10 SDK if that compiler is missing. It builds the demo and runs the data checks before opening the window. Build output stays in this folder's bin directory.
 
@@ -6,11 +6,22 @@ With the .NET 10 SDK installed you can also use `dotnet run`. Run `dotnet run --
 
 Select **Enter demo**. The profile is fictional. No credentials or database are needed. The working session resets on sign-out or exit. Files saved explicitly remain on your computer. The report date stays fixed for the session. This is a separate demonstration of the interface. It does not load the legacy ERP forms or its business logic.
 
-## V7 desktop
+## Item Master
+
+Open **Purchase → Masters → Item Details** or press Ctrl+K and search for **Item Master**. A fresh demo includes RM-001 and FG-002. The Layout button opens the original designer preview for comparison.
+
+- Ctrl+F searches across item fields. Combine multiple words with the active/inactive filter. Click a heading to sort, then CSV to export the matching items and all 67 fields in the displayed order.
+- Press Ctrl+N to add an item. Double-click a row or choose Edit to change it. Set Active to No to retire a sample. Ctrl+S saves the item in the session. Escape cancels the draft after confirmation.
+- The editor covers Item details, Stock & UOM, Material, Commercial & tax, Specification and Revision. Codes are entered manually and remain fixed after saving. UOM and Purchase UOM refer to Marketing → Masters → UOM. Change those references before removing a unit.
+- Enter numbers with a decimal point. For a quick check, edit RM-001, choose Material and select Calculate kg. A 2 × 1000 × 2000 mm sheet at 7.85 g/cm³ gives 31.4 kg. Solid Round uses the width field for diameter and the legacy 3.14 factor. Other shapes allow manual weight entry. Recalculate after changing dimensions.
+- This demo implements selected validations and fields based on FrmItemDetails. It does not reproduce database lookups, generated codes, attachment handling, approval permissions, revision history or posting. All example values including HSN are fictional.
+- V8 opens V7 and V7.1 snapshots with an empty item list. Save new snapshots under a new name because V7 cannot open V8 snapshots. The startup checks include calculations, missing HSN, unknown UOM, catalog mapping and snapshot round-trip.
+
+## Desktop
 
 - Choose **Enter demo** for fresh samples. **Tools** lets you choose a teal, blue or violet accent. The separate light/dark button controls the background.
 - Select a dashboard card to open its register. The small line on each card shows daily totals for the selected period. The three attention buttons cover all dates and apply the exact status filter. Select a column heading to sort a register. Combine date range, status and text filters or select **Clear** to remove them.
-- To keep your work, use **Tools → Save demo snapshot**. Save the .ismart file in a folder you control. This plain XML file contains saved UOM entries, the four sample registers and the color settings. Use fictional data only. It excludes open tabs, unsaved drafts, undo history, filters, favorites and preview forms. Saving is manual. Save again after making further changes.
+- To keep your work, use **Tools → Save demo snapshot**. Save the .ismart file in a folder you control. This plain XML file contains saved items, UOM entries, the four sample registers and the color settings. Use fictional data only. It excludes open tabs, unsaved drafts, undo history, filters, favorites and preview forms. Saving is manual. Save again after making further changes.
 - To resume, choose **Open saved demo** on the welcome screen. Dates stay as recorded, so older entries may fall outside the current seven-day or thirty-day range. Use **All dates** to see them in a register.
 - The launcher includes an in-memory snapshot round-trip check. To check the desktop flow, add a UOM entry, choose a different color and save a snapshot. Sign out, reopen that file and check the unit and color. Entering a fresh demo restores the sample records.
 
@@ -39,4 +50,4 @@ Place ISmart.Demo beside your ERP folder or inside the original project. The vie
 
 The index contains 907 designer files from the project. Twenty sample layouts are included for offline use without the full source. Windows Forms controls are drawn at the original designer coordinates using the new color palette. Runtime-created fields, custom controls, reports, lookups and database operations are not reproduced. Use the scroll bars for large screens. Buttons that require the original application are disabled.
 
-Marketing → Masters → UOM supports creating, finding, editing and deleting sample units. Select Sample registers in the picker for working sales, purchase, production and attendance examples. The other forms are layout previews. Do not enter real employee or customer data. Draft fields are temporary.
+Marketing → Masters → UOM supports creating, finding, editing and deleting sample units. Select Sample registers in the picker for working sales, purchase, production and attendance examples. Apart from these examples and Item Details, the other forms are layout previews. Do not enter real employee or customer data. Draft fields are temporary.
