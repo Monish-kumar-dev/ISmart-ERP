@@ -19,10 +19,10 @@ namespace ISmartDemo
         // Each section uses stable keys for draft recovery, snapshots and export.
         private sealed class Part : Dictionary<string,string>
         {
-            internal static readonly string[] Sections = { "Item details", "Stock & UOM", "Material", "Commercial & tax", "Specification", "Revision" };
+            internal static readonly string[] Sections = { "Item Details", "Commercial & Tax", "Specification" };
             internal static readonly string[][] Groups = {
                 new[] { "Code:Item code *", "Name:Item name *", "Main:Main group *", "Sub:Sub group *",
-                    "Category:Category *", "Customer:Customer part no.", "Type:Item type", "Model:Model name",
+                    "Category:Category *", "Customer:Customer part no.", "Type:Item type", "Model:Mould name",
                     "Serial:Serial no. applicable *", "Lot:Lot no. required", "Bom:BOM applicable", "Active:Active" },
                 new[] { "Uom:UOM *", "Purchase:Purchase UOM *", "Conversion:Conversion type", "Norm:Conversion norms",
                     "Min:Minimum stock qty", "Max:Maximum stock qty", "Reorder:Reorder level qty", "Order:Minimum order qty",
@@ -30,18 +30,23 @@ namespace ISmartDemo
                     "Valuation:Stock valuation", "Inspection:Inspection required", "Certificate:Inspection test certificate", "Location:Location" },
                 new[] { "Material:Material type", "Shape:Material shape", "Grade:Grade", "Standard:Standard",
                     "Thickness:Thickness (mm)", "Width:Width / diameter (mm)", "Length:Length (mm)", "Density:Density (g/cm³)",
-                    "Weight:Weight / qty (kg)", "Finished:Finished weight", "MaterialSpec:Material spec", "Colour:Color" },
+                    "Weight:Weight / qty (kg)", "Finished:Finished weight", "MaterialSpec:Material spec", "Colour:Material color" },
                 new[] { "Hsn:HSN no. *", "Commodity:Commodity name", "Cost:Cost", "Landing:Landing cost",
                     "Ledger:Account ledger", "Center:Cost center", "Tax:Tax", "Duty:Excise duty", "Sales:Sales type", "Import:Import items" },
                 new[] { "Make:Make", "Class:Class", "Classification:Classification", "Voltage:Voltage", "Watts:Watts",
                     "Pieces:Pieces per bag", "Bags:Bags per bin", "Box:Carton / bin size", "Layers:Layers per box", "Cover:P.E. cover size", "Other:Other requirements" },
                 new[] { "Drawing:Drawing no.", "DrawingRev:Drawing rev. no.", "DrawingDate:Drawing rev. date (dd/MM/yyyy)",
-                    "CustomerRev:Customer rev. no.", "Revision:Revision", "Reason:Reason for revision" }
+                    "CustomerRev:Customer rev. no.", "Revision:Revision", "Reason:Reason for revision" },
+                new[] { "Chemical:Chemical Name", "ColorCode:Color code", "Attachment:Attachment name", "Tolerance:Tolerance applicable",
+                    "LengthPlus:Length plus", "LengthMinus:Length minus", "WidthPlus:Width plus", "WidthMinus:Width minus",
+                    "ThicknessPlus:Thickness plus", "ThicknessMinus:Thickness minus", "WeightPlus:Weight plus", "WeightMinus:Weight minus",
+                    "PerMetre:Weight per metre", "Area:Square metre", "Sheet:Sheet convert into", "LedgerName:Ledger name",
+                    "Applicable:TEKNOVATE-PILLAIPAKKAM applicable", "SpecColour:Specification colour" }
             };
             internal static readonly string[] Fields = Groups.SelectMany(g => g).ToArray();
             internal static readonly string[] KeysList = Fields.Select(f => f.Split(':')[0]).ToArray();
-            internal static readonly string[] Flags = "Serial Lot Bom Active Bulk Valuation Inspection Certificate Tax Duty Import Revision".Split(' ');
-            internal static readonly string[] Numbers = "Min Max Reorder Order Lead Expiry Thickness Width Length Density Weight Finished Cost Landing Voltage Watts Pieces Bags Layers".Split(' ');
+            internal static readonly string[] Flags = "Serial Lot Bom Active Bulk Valuation Inspection Certificate Tax Duty Import Revision Tolerance Applicable".Split(' ');
+            internal static readonly string[] Numbers = "Min Max Reorder Order Lead Expiry Thickness Width Length Density Weight Finished Cost Landing Voltage Watts Pieces Bags Layers LengthPlus LengthMinus WidthPlus WidthMinus ThicknessPlus ThicknessMinus WeightPlus WeightMinus Area PerMetre".Split(' ');
             internal Part()
             {
                 foreach (string k in KeysList) this[k] = "";
@@ -153,14 +158,13 @@ namespace ISmartDemo
             private readonly Desk app;
             private readonly int page;
             private readonly Panel header, list, form, fields;
-            private readonly Button add, export, original, save, cancel, calculate;
-            private readonly Button[] tabs = new Button[Part.Groups.Length];
+            private readonly Button add, export, original, save, cancel;
+            private readonly Button[] tabs = new Button[Part.Sections.Length];
             private readonly TextBox query;
             private readonly ComboBox status;
             private readonly DataGridView grid;
             private readonly Label total, note;
             private readonly Dictionary<string, Control> inputs = new Dictionary<string, Control>();
-            private readonly Dictionary<string, Label> labels = new Dictionary<string, Label>();
             private readonly Dictionary<string, int> sections = new Dictionary<string, int>();
             private readonly List<Part> shown = new List<Part>();
             private Part current;
@@ -233,11 +237,11 @@ namespace ISmartDemo
                     int index = i;
                     tabs[i] = app.ActionButton(form, Part.Sections[i], 0,0,90,35, delegate { SelectSection(index); });
                     tabs[i].Font = Face(12,true);
-                    foreach (string spec in Part.Groups[i]) AddField(spec, i);
+                    tabs[i].UseMnemonic = false;
                 }
                 save = new UnitMaster.UnitButton(app, form, "Save", "save", true, Save);
                 cancel = new UnitMaster.UnitButton(app, form, "Cancel", "cancel", false, Cancel);
-                calculate = new UnitMaster.UnitButton(app, form, "Calculate kg", "filter", false, Calculate);
+                BuildSheets();
                 note = Caption(form, "", 12,0,250,40,13,app.Muted);
                 if (draft != null)
                 {
@@ -284,38 +288,299 @@ namespace ISmartDemo
                 int w = ClientSize.Width, h = ClientSize.Height - 76;
                 if (w < 590) return;
                 header.Width = w; header.Invalidate();
-                list.Size = form.Size = new Size(w,h);
+                list.Size = new Size(w,h);
                 add.SetBounds(w-130,10,116,37); export.SetBounds(w-218,10,82,37); original.SetBounds(w-321,10,97,37);
                 status.Left = w-445; query.Width = status.Left-84;
                 grid.SetBounds(12,57,w-24,h-98); total.SetBounds(16,h-38,w-32,33);
-                int row = w < 765 ? 3 : 6;
-                for(int i=0; i<tabs.Length; i++) tabs[i].SetBounds(8 + (i%row)*((w-16)/row), 7+34*(i/row), (w-16)/row-2,32);
-                int top = row == 3 ? 79 : 45;
-                fields.SetBounds(0,top,w,h-top-58);
-                save.SetBounds(w-117,h-48,103,38); cancel.SetBounds(w-226,h-48,103,38);
-                calculate.SetBounds(w-370,h-48,138,38);
-                note.SetBounds(14,h-52,w-(section==2 ? 390 : 246),45);
-                int cols = w < 825 ? 2 : w < 1140 ? 3 : 4;
-                int cell = (w-36-SystemInformation.VerticalScrollBarWidth)/cols;
+                int width = Math.Min(202,(w-16)/3);
+                form.SetBounds(0,0,w,ClientSize.Height);
+                for (int i=0;i<tabs.Length;i++) tabs[i].SetBounds(7+i*width,5,width-2,31);
+                fields.SetBounds(4,39,w-8,ClientSize.Height-86);
+                save.SetBounds(w/2-110,ClientSize.Height-43,106,37);
+                cancel.SetBounds(w/2+4,ClientSize.Height-43,106,37);
+                note.SetBounds(10,ClientSize.Height-46,w/2-125,44);
+                if (editing) ArrangeSheet();
+            }
+
+            // Coordinates follow the three original FrmItemDetails pages. Only the sheet
+            // scrolls, leaving the page selector and submit/cancel controls in reach.
+            private readonly Panel[] sheets = new Panel[Part.Sections.Length];
+            private readonly Dictionary<Control,Rectangle> positions = new Dictionary<Control,Rectangle>();
+            private Part initial;
+            private int building;
+            private RadioButton cut, blank;
+            private CheckBox allLocations;
+            private void ArrangeSheet()
+            {
                 fields.SuspendLayout();
                 fields.AutoScrollPosition = Point.Empty;
-                int n = 0;
-                foreach (string k in Part.KeysList)
+                for (int i=0;i<sheets.Length;i++) sheets[i].Visible = i == section;
+                var sheet = sheets[section];
+                int w = fields.Width, h = fields.Height;
+                if (h < 454) w -= SystemInformation.VerticalScrollBarWidth;
+                if (w < 1080) h -= SystemInformation.HorizontalScrollBarHeight;
+                w = Math.Max(1080,w);
+                h = Math.Max(454,Math.Min(606,h));
+                sheet.SuspendLayout();
+                sheet.SetBounds(0,0,w,h);
+                foreach (Control child in sheet.Controls)
                 {
-                    bool show = sections[k] == section;
-                    labels[k].Visible = inputs[k].Visible = show;
-                    if (!show) continue;
-                    int x = 17 + (n%cols)*cell, y = 5 + (n/cols)*65;
-                    labels[k].SetBounds(x,y,cell-13,22);
-                    inputs[k].SetBounds(x,y+24,cell-13,28);
-                    n++;
+                    Rectangle r = positions[child];
+                    child.SetBounds(r.X*w/1240,r.Y*h/510,r.Width*w/1240,Math.Max(21,r.Height*h/510));
                 }
+                sheet.ResumeLayout(true);
                 fields.ResumeLayout(true);
             }
+
+            private T Place<T>(T c, int x, int y, int width, int height = 24) where T : Control
+            {
+                positions.Add(c,new Rectangle(x,y,width,height));
+                sheets[building].Controls.Add(c);
+                return c;
+            }
+
+            private Label LabelAt(string text,int x,int y,int width, bool heading = false)
+            {
+                return Place(new Label { Text = text, UseMnemonic = false, BackColor = Color.Transparent,
+                    ForeColor = heading ? app.Accent : app.Ink, Font = Face(12,heading),
+                    TextAlign = heading ? ContentAlignment.MiddleLeft : ContentAlignment.MiddleRight },x,y,width);
+            }
+
+            private void Field(string k, string label, int left, int x, int y, int width)
+            {
+                if (label != "") LabelAt(label, left,y,x-left-7);
+                AddField(Part.Fields.First(f => f.StartsWith(k + ":",StringComparison.Ordinal)),building);
+                Place(inputs[k],x,y,width);
+            }
+
+            private void Tick(string k,string text,int x,int y,int width)
+            {
+                sections[k] = building;
+                inputs[k] = Place(new CheckBox { Text = text, AccessibleName = text == "" ? "Location applicable" : text,
+                    Font = Face(12), ForeColor = app.Ink, BackColor = Color.Transparent,
+                    CheckAlign = text == "" ? ContentAlignment.MiddleCenter : ContentAlignment.MiddleLeft }, x,y,width);
+            }
+
+            private Button SmallButton(string text,int x,int y,int w,Action click)
+            {
+                var b = app.ActionButton(sheets[building],text,0,0,w,25,click,true);
+                b.Font = Face(12,true);
+                positions[b] = new Rectangle(x,y,w,25);
+                return b;
+            }
+
+            private void Dimension(string k,string title,int x)
+            {
+                LabelAt(title,x,169,75);
+                Field(k,"",0,x+4,195,73);
+                Field(k+"Plus","+",x+78,x+101,181,65);
+                Field(k+"Minus","−",x+78,x+101,211,65);
+            }
+
+            private void BuildSheets()
+            {
+                for(int i=0;i<sheets.Length;i++)
+                {
+                    var pagePanel = sheets[i] = new Panel { BackColor = app.Surface, Visible = false };
+                    fields.Controls.Add(pagePanel);
+                    int id = i;
+                    pagePanel.Paint += delegate(object sender, PaintEventArgs e)
+                    {
+                        if (pagePanel.Width < 1 || pagePanel.Height < 1) return;
+                        e.Graphics.ScaleTransform(pagePanel.Width/1240f,pagePanel.Height/510f);
+                        using (var edge = new Pen(Blend(app.Surface,app.Accent,30)))
+                        {
+                            if (id == 0)
+                            {
+                                e.Graphics.DrawRectangle(edge,4,3,659,502);
+                                e.Graphics.DrawRectangle(edge,669,3,565,502);
+                                e.Graphics.DrawRectangle(edge,680,164,544,79);
+                                e.Graphics.DrawRectangle(edge,680,313,254,63);
+                            }
+                            if (id == 1) e.Graphics.DrawRectangle(edge,116,137,500,183);
+                            if (id == 2) e.Graphics.DrawRectangle(edge,809,12,397,273);
+                        }
+                    };
+                    pagePanel.Resize += delegate { pagePanel.Invalidate(); };
+                }
+                building = 0;
+                Field("Main","Main Group *",8,148,9,150);
+                SmallButton("F1",303,8,42,delegate { Lookup("Main"); });
+                Field("Sub","Sub Group *",350,463,9,174);
+                Field("Code","Item Code *",8,148,35,150);
+                Field("Customer","Customer Part No.",302,463,35,174);
+                Field("Name","Item Name *",8,148,61,222);
+                Field("Purchase","Purchase UOM *",371,509,61,128);
+                Field("Uom","UOM *",8,148,87,115);
+                Field("Norm","Conversion Norms",327,509,87,128);
+                Field("Cost","Cost",8,148,113,115);
+                Field("Valuation","Stock Valuation",328,509,113,128);
+                Field("Category","Category *",8,148,139,150);
+                Field("Inspection","Inspection Required",316,509,139,128);
+                Field("Import","Import Items",8,148,165,150);
+                Field("Max","Maximum Stock Qty",316,509,165,128);
+                Field("Min","Minimum Stock Qty",7,148,191,150);
+                Field("Order","Minimum Order Qty",316,509,191,128);
+                Field("Reorder","Reorder Level Qty",7,148,217,150);
+                Field("Serial","Serial No. Applicable *",316,509,217,128);
+                Field("Conversion","Conversion Type",8,148,243,150);
+                Field("Bom","BOM Applicable",316,509,243,128);
+                Field("Model","Mould Name",8,148,269,150);
+                Field("Type","Item Type",316,509,269,128);
+                Field("Drawing","Drawing No.",8,148,295,150);
+                Field("Sales","Sales Type",316,509,295,128);
+                Field("DrawingRev","Drawing Rev No.",8,148,321,71);
+                Field("DrawingDate","",0,221,321,153);
+                Field("Lot","Lot No. Required",376,509,321,128);
+                Field("Attachment","Attach File",8,148,347,130);
+                SmallButton("Browse",283,346,91,BrowseFile);
+                Field("CustomerRev","Customer Rev No.",376,509,347,128);
+                Field("Work","Workcenter",8,148,373,150);
+                Tick("Bulk","Bulk Issue",406,373,114);
+                Tick("Active","Inactivate",526,373,123);
+                LabelAt("Filename only • offline",148,397,239,true);
+                Field("Certificate","Inspection Test Certificate",8,211,423,126);
+                Field("Lead","Lead Time",364,509,423,128);
+                Field("Expiry","Expiry Days",8,211,449,126);
+                Tick("Revision","Revision",16,476,111);
+                Field("Reason","Reason",138,211,476,426);
+
+                Field("Material","Material Type",673,790,9,163);
+                Field("Chemical","Chemical Name",954,1089,9,132);
+                Field("Shape","Material Shape",673,790,36,163);
+                Field("Standard","Standard",673,790,63,163);
+                Field("Grade","Grade",673,790,90,163);
+                Field("ColorCode","Color",673,790,117,68);
+                Field("Colour","",0,860,117,174);
+                LabelAt("Dimensions  (mm)",688,140,231,true);
+                Dimension("Length","Length",687);
+                Dimension("Width","Width / Ø",868);
+                Dimension("Thickness","Thickness",1049);
+                LabelAt("×",853,194,16,true); LabelAt("×",1034,194,16,true);
+                Tick("Tolerance","Tolerance Applicable",680,250,183);
+                Field("Density","Density",864,938,250,92);
+                Field("WeightPlus","+",1110,1149,250,69);
+                SmallButton("Calculate Weight",875,278,155,Calculate);
+                Field("Weight","Wght / Qty",1032,1118,279,100);
+                Field("WeightMinus","−",1110,1149,308,69);
+                LabelAt("Sheet Convert Into",693,317,223,true);
+                var options = Place(new Panel { BackColor = app.Surface },689,342,237,30);
+                inputs["Sheet"] = options; sections["Sheet"] = 0;
+                cut = Put(options,new RadioButton { Text = "Cut Bit", Font = Face(12), ForeColor = app.Ink },4,0,90,23);
+                blank = Put(options,new RadioButton { Text = "Blank", Font = Face(12), ForeColor = app.Ink },100,0,85,23);
+                Field("PerMetre","Wght / Mtr",949,1118,337,100);
+                Field("Landing","Landing Cost",949,1118,365,100);
+                Field("Area","Square metre",971,1118,393,100);
+                Field("Finished","Component Finished Weight",675,869,393,98);
+                Field("Location","Location",675,790,443,245);
+                Field("MaterialSpec","Material Spec",675,790,472,245);
+
+                building = 1;
+                Field("Commodity","Commodity Name",55,223,16,178);
+                Field("Hsn","HSN No. *",611,766,16,162);
+                Field("Duty","Excise Duty",55,223,44,178);
+                Field("Tax","Tax",611,766,44,162);
+                Field("Ledger","Account Ledger",55,223,72,115);
+                Field("LedgerName","",0,340,72,272);
+                SmallButton("F1",620,71,45,delegate { Lookup("Ledger"); });
+                Field("Center","Cost Center",55,223,100,272);
+                LabelAt("Location",130,143,136,true);
+                allLocations = Place(new CheckBox { Text="Select All", Font=Face(12,true), ForeColor=app.Accent },362,143,140);
+                string[] names = { "Sl. No.", "Location Name", "Applicable" };
+                int[] lefts = { 130,194,480,601 };
+                for(int i=0;i<3;i++)
+                {
+                    var head = LabelAt(names[i],lefts[i],173,lefts[i+1]-lefts[i]-1);
+                    head.TextAlign = ContentAlignment.MiddleCenter; head.BackColor = app.Deep; head.ForeColor = Color.White;
+                }
+                LabelAt("1",130,201,60).TextAlign = ContentAlignment.MiddleCenter;
+                LabelAt("TEKNOVATE-PILLAIPAKKAM",195,201,282).TextAlign = ContentAlignment.MiddleCenter;
+                Tick("Applicable","",480,201,120);
+                var applies = (CheckBox)inputs["Applicable"];
+                allLocations.CheckedChanged += delegate { applies.Checked = allLocations.Checked; };
+                applies.CheckedChanged += delegate { allLocations.Checked = applies.Checked; };
+
+                building = 2;
+                Field("Watts","Watts",18,139,16,110);
+                Field("Voltage","Voltage",365,568,16,120);
+                Field("Class","Class",18,139,48,110);
+                Field("Classification","Classification",365,568,48,135);
+                Field("SpecColour","Colour",18,139,80,110);
+                Field("Pieces","No. of Pieces in a Bag",815,1022,23,163);
+                Field("Bags","No. of Bags in a Bin",815,1022,60,163);
+                Field("Box","Carton box / bin size",815,1022,97,163);
+                Field("Layers","No. of Layers (Pad/Box)",815,1022,134,163);
+                Field("Cover","P.E. Cover Size",815,1022,171,163);
+                Field("Other","Other Requirements",815,1022,208,163);
+                Field("Make","Make",815,1022,245,163);
+                if (Part.KeysList.Any(k => !inputs.ContainsKey(k))) throw new InvalidOperationException("Incomplete item layout.");
+            }
+
+            private void BrowseFile()
+            {
+                using (var f = new OpenFileDialog { Title = "Choose a filename only • No file is uploaded", CheckFileExists = true })
+                    if (f.ShowDialog(app) == DialogResult.OK) inputs["Attachment"].Text = f.SafeFileName;
+            }
+
+            private void Lookup(string k)
+            {
+                var values = app.parts.Where(p => p[k] != "").GroupBy(p => p[k],StringComparer.OrdinalIgnoreCase)
+                    .Select(g => g.First()).OrderBy(p => p[k]).ToList();
+                if (values.Count == 0)
+                {
+                    MessageBox.Show(app,"No saved values yet. Enter a value directly in the field.","Offline lookup");
+                    inputs[k].Focus(); return;
+                }
+                using (var dialog = app.Dialog(k == "Main" ? "Main Group" : "Account Ledger",325))
+                {
+                    var rows = Put(dialog,new ListBox { Font = Face(14), BackColor = app.Surface, ForeColor = app.Ink },15,15,424,235);
+                    foreach (var p in values) rows.Items.Add(k == "Main" ? p[k] : p[k] + "    " + p["LedgerName"]);
+                    rows.SelectedIndex = 0;
+                    rows.DoubleClick += delegate { dialog.DialogResult = DialogResult.OK; };
+                    dialog.AcceptButton = app.ActionButton(dialog,"Select",319,265,120,39,delegate { dialog.DialogResult = DialogResult.OK; },true);
+                    dialog.CancelButton = app.ActionButton(dialog,"Cancel",183,265,120,39,dialog.Close);
+                    if (dialog.ShowDialog(app) == DialogResult.OK && rows.SelectedIndex >= 0)
+                    {
+                        var selected = values[rows.SelectedIndex];
+                        inputs[k].Text = selected[k];
+                        if (k == "Ledger") inputs["LedgerName"].Text = selected["LedgerName"];
+                    }
+                }
+            }
+
+            private string ValueOf(string k)
+            {
+                if (k == "Sheet") return cut.Checked ? "Cut Bit" : blank.Checked ? "Blank" : "";
+                var tick = inputs[k] as CheckBox;
+                if (tick != null) return (k == "Active" ? !tick.Checked : tick.Checked) ? "Yes" : "No";
+                if (k == "DrawingDate")
+                {
+                    var date = (DateTimePicker)inputs[k];
+                    return date.Checked ? date.Value.ToString("dd/MM/yyyy",CultureInfo.InvariantCulture) : "";
+                }
+                return inputs[k].Text;
+            }
+
+            private void SetValue(string k,string value)
+            {
+                if (k == "Sheet") { cut.Checked = value == "Cut Bit"; blank.Checked = value == "Blank"; return; }
+                var tick = inputs[k] as CheckBox;
+                if (tick != null) { tick.Checked = k == "Active" ? value == "No" : value == "Yes"; return; }
+                if (k == "DrawingDate")
+                {
+                    var date = (DateTimePicker)inputs[k];
+                    DateTime parsed;
+                    bool known = DateTime.TryParseExact(value,"dd/MM/yyyy",CultureInfo.InvariantCulture,DateTimeStyles.None,out parsed)
+                        && parsed >= date.MinDate && parsed <= date.MaxDate;
+                    date.Value = known ? parsed : DateTime.Today;
+                    date.Checked = known; return;
+                }
+                inputs[k].Text = value;
+            }
+
             private void AddField(string spec, int index)
             {
                 string[] pair = spec.Split(':'); string k = pair[0];
-                labels[k] = Caption(fields, pair[1], 0,0,120,22,13,app.Muted,true);
                 sections[k] = index;
                 string[] choices = null;
                 if (Part.Flags.Contains(k)) choices = new[] { "Yes", "No" };
@@ -323,6 +588,9 @@ namespace ISmartDemo
                 {
                     case "Uom": case "Purchase": choices = app.units.Keys.ToArray(); break;
                     case "Category": choices = new[] { "Raw Material", "Finished Goods", "Semi Finished", "Consumables" }; break;
+                    case "Model": choices = new[] { "Yes", "No" }; break;
+                    case "Type": choices = new[] { "Runner", "Repeater", "Stranger", "Mould", "Hose", "Cutting" }; break;
+                    case "Grade": case "Standard": choices = app.parts.Select(p => p[k]).Where(t => t != "").Distinct().ToArray(); break;
                     case "Material": choices = new[] { "Metal", "Plastic" }; break;
                     case "Shape": choices = new[] { "Sheet/Plate/Flat", "Solid Round", "Round Tube", "Rectangular Tube",
                         "Square Bar", "Square Tube", "Angles", "Hexagonal Bar", "Perforated Sheet" }; break;
@@ -331,7 +599,8 @@ namespace ISmartDemo
                     case "Classification": choices = new[] { "A","B","C","D" }; break;
                 }
                 Control input;
-                if (choices != null)
+                if (k == "DrawingDate") input = new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = "dd/MM/yyyy", ShowCheckBox = true, Checked = false };
+                else if (choices != null)
                 {
                     var box = new ComboBox { FlatStyle = FlatStyle.Flat, DropDownStyle = Part.Flags.Contains(k) ?
                         ComboBoxStyle.DropDownList : ComboBoxStyle.DropDown, MaxLength = 200 };
@@ -344,9 +613,10 @@ namespace ISmartDemo
                     input = box;
                 }
                 else input = new TextBox { MaxLength = 200, BorderStyle = BorderStyle.FixedSingle };
-                input.AccessibleName = pair[1]; input.Font = Face(15);
+                input.AccessibleName = pair[1]; input.Font = Face(12);
+                if (input is TextBox && Part.Numbers.Contains(k)) ((TextBox)input).TextAlign = HorizontalAlignment.Right;
                 input.BackColor = app.Paper; input.ForeColor = app.Ink;
-                inputs[k] = input; fields.Controls.Add(input);
+                inputs[k] = input;
             }
 
             private void SelectSection(int i)
@@ -358,8 +628,7 @@ namespace ISmartDemo
                     tabs[j].ForeColor = j == i ? Color.White : app.Ink;
                     tabs[j].FlatAppearance.MouseOverBackColor = j == i ? app.RailHover : app.Hover;
                 }
-                calculate.Visible = i == 2;
-                note.ForeColor = app.Muted; note.Text = i == 2 ? "Sheet or solid round" : "* Required    ·    Ctrl+S to save";
+                note.ForeColor = app.Muted; note.Text = "* Required    ·    Ctrl+S to submit";
                 Arrange();
             }
 
@@ -370,7 +639,7 @@ namespace ISmartDemo
                 if (editing)
                 {
                     d["edit"] = current == null ? "" : current["Code"]; d["section"] = section.ToString();
-                    foreach (var pair in inputs) d[pair.Key] = pair.Value.Text;
+                    foreach (var pair in inputs) d[pair.Key] = ValueOf(pair.Key);
                 }
                 return d;
             }
@@ -378,26 +647,34 @@ namespace ISmartDemo
             private void Edit(Part row, Dictionary<string,string> draft)
             {
                 current = row; editing = true;
-                Dictionary<string,string> data = draft ?? row ?? new Part();
-                foreach (string k in Part.KeysList) inputs[k].Text = data[k];
+                initial = row ?? new Part();
+                if (row == null)
+                {
+                    initial["Inspection"] = initial["Valuation"] = initial["Model"] = "Yes";
+                    initial["Serial"] = "No";
+                    foreach (string k in new[] { "Cost","Reorder","Order","Landing","Area","Finished","Watts","Voltage" })
+                        initial[k] = "0.00";
+                }
+                foreach (string k in Part.KeysList) SetValue(k,initial[k]);
+                initial = Read();
+                if (draft != null) foreach (string k in Part.KeysList) SetValue(k,draft[k]);
                 ((TextBox)inputs["Code"]).ReadOnly = row != null;
-                save.Text = row == null ? "Save" : "Update";
+                save.Text = "Submit"; header.Visible = false;
                 list.Visible = false; form.Visible = true;
                 SelectSection(0); header.Invalidate();
-                inputs[row == null ? "Code" : "Name"].Focus();
+                inputs[row == null ? "Main" : "Name"].Focus();
             }
 
             private Part Read()
             {
                 var p = new Part();
-                foreach (var pair in inputs) p[pair.Key] = pair.Value.Text.Trim();
+                foreach (var pair in inputs) p[pair.Key] = ValueOf(pair.Key).Trim();
                 return p;
             }
 
             private void Cancel()
             {
-                var old = current ?? new Part();
-                if (inputs.Any(pair => pair.Value.Text != old[pair.Key]) &&
+                if (inputs.Keys.Any(k => ValueOf(k) != initial[k]) &&
                     MessageBox.Show(app, "Discard changes to this item?", "Item Details", MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
                 ShowList();
@@ -405,7 +682,7 @@ namespace ISmartDemo
 
             private void ShowList()
             {
-                editing = false; current = null; form.Visible = false; list.Visible = true;
+                editing = false; current = null; form.Visible = false; header.Visible = true; list.Visible = true;
                 header.Invalidate(); Reload(); query.Focus();
             }
 
@@ -501,6 +778,7 @@ namespace ISmartDemo
 
             protected override bool ProcessCmdKey(ref Message msg, Keys key)
             {
+                if (editing && key == Keys.F1 && section < 2) { Lookup(section == 0 ? "Main" : "Ledger"); return true; }
                 if (editing && key == (Keys.Control | Keys.S)) { Save(); return true; }
                 if (editing && key == Keys.Escape) { Cancel(); return true; }
                 if (!editing && key == (Keys.Control | Keys.N)) { Edit(null,null); return true; }
