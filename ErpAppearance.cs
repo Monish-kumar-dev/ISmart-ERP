@@ -137,12 +137,32 @@ namespace SWOT_MFG
             if (c is Form && !Allowed((Form)c)) return;
             try { Style(c); }
             catch (Exception ex) { Report(ex); }
-            if (Opaque(c) || c is MdiClient || !c.HasChildren) return;
+            if (Opaque(c) || c is MdiClient) return;
+            if (c is Form || c is UserControl || c is Panel || c is TabControl || c is GroupBox)
+                c.ControlAdded += ChildAdded;
+            if (!c.HasChildren) return;
             for (int i = 0; i < c.Controls.Count; i++)
             {
                 Control child = c.Controls[i];
                 if (!(child is Form)) Visit(child);
             }
+        }
+
+        private void ChildAdded(object sender, ControlEventArgs e)
+        {
+            Control child = e.Control;
+            var host = (Control)sender;
+            if (child == null || child is Form || !host.IsHandleCreated || host.Disposing || host.IsDisposed) return;
+            try
+            {
+                // Wait for the caller to finish assigning the new control's properties.
+                host.BeginInvoke(new MethodInvoker(delegate
+                {
+                    if (child.IsDisposed || child.Parent != host || applying) return;
+                    try { Discover(child); } catch (Exception ex) { Report(ex); }
+                }));
+            }
+            catch (InvalidOperationException ex) { Report(ex); }
         }
 
         private static void Report(Exception ex)
