@@ -32,6 +32,9 @@ namespace ISmartDemo
             units.Clear();
             units.Add("KG", "Kilogram"); units.Add("NOS", "Numbers"); units.Add("MTR", "Metre");
             SeedParts();
+            customers.Clear();
+            customers.Add(Customer.Sample("C001","Marina Fabrication","Chennai"));
+            customers.Add(Customer.Sample("C002","Kaveri Motors","Coimbatore"));
             if (sourceRoot != null) return;
             foreach (string start in new[] { Environment.CurrentDirectory, AppDomain.CurrentDomain.BaseDirectory })
             {
@@ -88,6 +91,7 @@ namespace ISmartDemo
         {
             string title = info[2].ToUpperInvariant();
             string text = String.Join(" ", info);
+            if (IsCustomer(info)) text += " customer master marketing sales";
             if (info[4] == "20") text += " item master part master";
             if (title == "UOM") text += " unit of measure measurement units";
             if (title.Contains("GRN")) text += " goods receipt note goods received note";
@@ -117,6 +121,7 @@ namespace ISmartDemo
         internal static void TestWorkspace()
         {
             if (Index.Any(row => row.Length < 5)) throw new Exception("Incomplete catalog entry");
+            if (Index.Count(IsCustomer) != 1) throw new Exception("Customer catalog entry");
             string[] item = Index.Single(row => row[4] == "20");
             if (item[2] != "Item Details" || !SearchText(item).Contains("item master")) throw new Exception("Item alias");
             string[] unit = Index.Single(row => row[4] == "5");
@@ -189,6 +194,7 @@ namespace ISmartDemo
             private string NameOf(int id)
             {
                 if (id < FirstScreen) return id == 0 ? "Operations overview" : PageName(id) + " register";
+                if (IsCustomer(ScreenInfo(id))) return "Customer Master";
                 return alternatives.ContainsKey(id) ? alternatives[id] : PageName(id);
             }
             private string Keywords(int id)
@@ -233,7 +239,7 @@ namespace ISmartDemo
                 cards = new CardCanvas(this);
                 Controls.Add(cards);
                 for (int i = FirstScreen; i < FirstScreen + Index.Length; i++)
-                    if (module == null || Area(i) == module) entries.Add(i);
+                    if (module == null || Area(i) == module || (module == "Marketing" && IsCustomer(ScreenInfo(i)))) entries.Add(i);
                 for (int i = 0; i < FirstScreen; i++)
                     if (module == null || Area(i) == module) entries.Add(i);
                 foreach (var matches in entries.Where(id => id >= FirstScreen)
@@ -274,7 +280,7 @@ namespace ISmartDemo
             {
                 available.Clear();
                 foreach (int id in entries)
-                    if (app.tabs.Contains(id) || id < FirstScreen || ScreenInfo(id)[4] != "0" ||
+                    if (app.tabs.Contains(id) || id < FirstScreen || IsCustomer(ScreenInfo(id)) || ScreenInfo(id)[4] != "0" ||
                         (app.sourceRoot != null && File.Exists(Path.Combine(app.sourceRoot, ScreenInfo(id)[3]))))
                         available.Add(id);
             }
@@ -756,6 +762,8 @@ namespace ISmartDemo
         {
             foreach (var view in views.Where(v => v.Key >= FirstScreen && (onlyPage < 0 || v.Key == onlyPage)))
             {
+                var customerPage = view.Value.Controls.OfType<CustomerPage>().FirstOrDefault();
+                if (customerPage != null) { snapshots[view.Key] = customerPage.Draft(); continue; }
                 var itemPage = view.Value.Controls.OfType<ItemPage>().FirstOrDefault();
                 if (itemPage != null) { snapshots[view.Key] = itemPage.Draft(); continue; }
                 var master = view.Value.Controls.OfType<UnitMaster>().FirstOrDefault();
@@ -776,6 +784,13 @@ namespace ISmartDemo
         {
             string[] info = ScreenInfo(page);
             int fallback = Int32.Parse(info[4]);
+            if (IsCustomer(info) && !original)
+            {
+                Dictionary<string,string> saved;
+                snapshots.TryGetValue(page,out saved);
+                parent.Controls.Add(new CustomerPage(this,saved));
+                return;
+            }
             if (fallback == 20 && !original)
             {
                 Dictionary<string,string> saved;
