@@ -171,7 +171,7 @@ namespace ISmartDemo
 
         internal Desk()
         {
-            Text = "ISmart ERP   /   Offline demo V8";
+            Text = "ISmart ERP   /   Offline demo V8.1";
             StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.None;
             MinimumSize = new Size(900, 620);
@@ -418,6 +418,8 @@ namespace ISmartDemo
                 decimal kg;
                 if (sample.Calculate() != null || !Part.Number(sample["Weight"],out kg) || kg != 31.4m)
                     throw new Exception("Sheet weight");
+                sample["SpecColour"] = "Silver"; sample["Colour"] = "Grey"; sample["Applicable"] = "Yes";
+                sample["Sheet"] = "Blank"; sample["LengthPlus"] = "0.25"; sample["Attachment"] = "drawing.pdf";
                 var items = new List<Part>();
                 Snapshot(ledger, source, new List<Part> { sample }, 2, true).Save(buffer);
                 buffer.Position = 0;
@@ -458,7 +460,7 @@ namespace ISmartDemo
             var left = Put(box, new WelcomeArt(Jade), 0, 0, 344, 416);
             Caption(left, "ISmart   /   ERP", 77, 38, 242, 36, 20, Color.White, true);
             Caption(left, "Manufacturing\nworkspace", 30, 119, 305, 100, 34, Color.White, true);
-            Caption(left, "OFFLINE DEMO     /     V8", 34, 226, 277, 28, 13, Color.White, true);
+            Caption(left, "OFFLINE DEMO     /     V8.1", 34, 226, 277, 28, 13, Color.White, true);
             Caption(box, "Welcome back", 386, 46, 350, 50, 30, Ink, true);
             Caption(box, "DEMO PROFILE", 387, 128, 335, 22, 12, Muted, true);
             Caption(box, "Operations manager", 387, 153, 340, 34, 19, Ink, true);
