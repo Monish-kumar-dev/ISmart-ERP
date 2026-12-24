@@ -1,4 +1,4 @@
-# ISmart offline demo V8
+# ISmart offline demo V8.1
 
 Open this folder on Windows. Double-click **Run-Demo.cmd** or type `.\Run-Demo.cmd` in VS Code PowerShell. The launcher first checks for the Windows .NET Framework C# compiler, then falls back to the .NET 10 SDK if that compiler is missing. It builds the demo and runs the data checks before opening the window. Build output stays in this folder's bin directory.
 
@@ -10,12 +10,12 @@ Select **Enter demo**. The profile is fictional. No credentials or database are 
 
 Open **Purchase → Masters → Item Details** or press Ctrl+K and search for **Item Master**. A fresh demo includes RM-001 and FG-002. The Layout button opens the original designer preview for comparison.
 
-- Ctrl+F searches across item fields. Combine multiple words with the active/inactive filter. Click a heading to sort, then CSV to export the matching items and all 67 fields in the displayed order.
-- Press Ctrl+N to add an item. Double-click a row or choose Edit to change it. Set Active to No to retire a sample. Ctrl+S saves the item in the session. Escape cancels the draft after confirmation.
-- The editor covers Item details, Stock & UOM, Material, Commercial & tax, Specification and Revision. Codes are entered manually and remain fixed after saving. UOM and Purchase UOM refer to Marketing → Masters → UOM. Change those references before removing a unit.
-- Enter numbers with a decimal point. For a quick check, edit RM-001, choose Material and select Calculate kg. A 2 × 1000 × 2000 mm sheet at 7.85 g/cm³ gives 31.4 kg. Solid Round uses the width field for diameter and the legacy 3.14 factor. Other shapes allow manual weight entry. Recalculate after changing dimensions.
+- Ctrl+F searches across item fields. Combine multiple words with the active/inactive filter. Click a heading to sort, then CSV to export the matching items and all 85 fields in the displayed order.
+- Press Ctrl+N to add an item. Double-click a row or choose Edit to change it. Check Inactivate to retire a sample. Ctrl+S saves the item in the session. Escape cancels the draft after confirmation.
+- The editor follows the three original tabs. **Item Details** groups item and stock fields on the left with material, dimensions and weight on the right. **Commercial & Tax** includes the ledger and a one-row sample location checklist. **Specification** puts electrical properties on the left and packing details on the right. Submit and Cancel stay visible when you scroll. F1 lists main groups or account ledgers from saved demo items on the corresponding tab. Browse records a filename only. It never uploads or copies the file. Codes are entered manually and remain fixed after saving. UOM and Purchase UOM refer to Marketing → Masters → UOM. Change those references before removing a unit.
+- Enter numbers with a decimal point. For a quick check, edit RM-001, open Item Details and select Calculate Weight. A 2 × 1000 × 2000 mm sheet at 7.85 g/cm³ gives 31.4 kg. Solid Round uses the width field for diameter and the legacy 3.14 factor. Other shapes allow manual weight entry. Tolerances and secondary weights are manual entries. Recalculate after changing dimensions.
 - This demo implements selected validations and fields based on FrmItemDetails. It does not reproduce database lookups, generated codes, attachment handling, approval permissions, revision history or posting. All example values including HSN are fictional.
-- V8 opens V7 and V7.1 snapshots with an empty item list. Save new snapshots under a new name because V7 cannot open V8 snapshots. The startup checks include calculations, missing HSN, unknown UOM, catalog mapping and snapshot round-trip.
+- V8.1 opens V8 snapshots and accepts V7 and V7.1 snapshots with an empty item list. Save new snapshots under a new name because V7 cannot open V8 snapshots and V8.0 omits the new fields when resaving. The startup checks include calculations, missing HSN, unknown UOM, catalog mapping and snapshot round-trip.
 
 ## Desktop
 
