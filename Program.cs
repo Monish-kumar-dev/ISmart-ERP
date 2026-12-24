@@ -19,6 +19,7 @@ namespace SWOT_MFG
             
                Application.EnableVisualStyles();
                Application.SetCompatibleTextRenderingDefault(false);
+               ErpAppearance.Install();
                Application.Run(new FrmLoginNew());
                // Application.Run(new FrmProductCost());
 
